@@ -2,8 +2,8 @@ variable "environment" {
   description = "Explicit deployment environment."
   type        = string
   validation {
-    condition     = contains(["test", "staging", "production"], var.environment)
-    error_message = "Environment must be test, staging, or production."
+    condition     = contains(["test", "production"], var.environment)
+    error_message = "Environment must be test or production."
   }
 }
 
