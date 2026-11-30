@@ -38,7 +38,7 @@ def wait_for(read, done, failed, attempts=90):
 
 
 def release(environment):
-    if environment not in {"test", "staging", "production"}:
+    if environment not in {"test", "production"}:
         raise ValueError("Unknown environment")
     root = Path(__file__).resolve().parents[2]
     os.chdir(root)

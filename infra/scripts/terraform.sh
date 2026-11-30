@@ -5,7 +5,7 @@ action=${1:?action required}
 root=${2:?root required}
 env=${3:?environment required}
 case "$root" in bootstrap|platform|workloads) ;; *) echo 'Root must be bootstrap, platform, or workloads' >&2; exit 2;; esac
-case "$env" in test|staging|production) ;; *) echo 'Explicit environment required: test, staging, production' >&2; exit 2;; esac
+case "$env" in test|production) ;; *) echo 'Explicit environment required: test, production' >&2; exit 2;; esac
 # Keep backend metadata isolated when changing environment; never use workspaces.
 export TF_DATA_DIR="$PWD/infra/$root/.terraform/$env"
 vars="$PWD/infra/environments/$env/$root.tfvars"

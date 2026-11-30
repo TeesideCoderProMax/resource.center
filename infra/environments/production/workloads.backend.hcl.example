@@ -1,5 +1,5 @@
 resource_group_name  = "rc-production-0330980f-state-rg"
-storage_account_name = "rcproduction0330980fstate"
+storage_account_name = "rcprod0330980fstate"
 container_name       = "workloads"
 key                  = "production/workloads.tfstate"
 subscription_id      = "0330980f-85ea-4b38-8b9e-c871432c9d4f"

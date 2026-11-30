@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 
-SOURCE_BRANCH = {"staging": "dev", "production": "main"}
+SOURCE_BRANCH = {"production": "main"}
 
 
 def validate_release(run, release, repository, run_id):
@@ -27,7 +27,7 @@ def validate_release(run, release, repository, run_id):
 
 
 def main(environment, run_id):
-    if environment not in {"staging", "production"} or not run_id.isdecimal():
+    if environment != "production" or not run_id.isdecimal():
         raise ValueError("Expected target environment and numeric Test run ID")
     repo = os.environ["GITHUB_REPOSITORY"]
     def api(path):
