@@ -3765,3 +3765,156 @@ Committed the pending work in logical groups (Loan staff inventory API, theme tr
 
 `make check` passed through catalogue/release checks, Rust fmt/clippy/tests, frontend typecheck, Vitest (56/56), build, audit (0 vulnerabilities), Playwright (17/17) and `terraform fmt`, then failed at `infra-validate ENV=test` because Azure CLI MFA had expired; Terraform validation did not complete (no infra files changed). `make backend-test-postgres` passed (12/12). Intermediate commits were not built individually.
 
+
+## 176 — 2026-11-26 — Diagnose Staging GitHub workflow Azure login failure
+
+### Exact input prompt
+
+```text
+Hi, the gated staging environment is having errors in the github workflow run page. Can you fix it from here?
+
+The issue is an azure login failure:
+
+Run azure/login@v2
+Error: Login failed with Error: Using auth-type: SERVICE_PRINCIPAL. Not all values are present. Ensure 'client-id' and 'tenant-id' are supplied.. Double check if the 'auth-type' is correct. Refer to https://github.com/Azure/login#readme for more information.
+
+
+How to login from the github workflow page? The test environment is being deployed without issues
+```
+
+### Change summary
+
+Diagnosed the `staging` `Deploy & Promote` workflow failure (run `45887805392`): `azure/login@v2` uses GitHub Actions OIDC via environment variables (`AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `ACR_NAME`, `ACR_SERVER`, `WORKLOADS_TFVARS`, `WORKLOADS_BACKEND_HCL`), which are configured for `test` but empty on `staging`, and no Azure Staging resource groups (`rc-staging-0330980f-*`) exist yet. Also noted that `Load reviewed environment configuration` in `.github/workflows/deploy.yml` silently passed due to `test -n ... && test -n ...` under `bash -e`. No project files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+Verified via `gh run view 45887805392 --log-failed`, `gh variable list --env test` vs `--env staging`, `gh api repos/{owner}/{repo}/environments/staging`, and `az group list`. Awaiting user confirmation before provisioning Staging Azure infrastructure, configuring GitHub `staging` variables/protections, or fixing the workflow guard.
+
+## 177 — 2026-11-26 — Remove staging, provision Production Azure foundation, and configure GitHub production environment
+
+### Exact input prompt
+
+```text
+Great! So can we remove the staging environment and have only the test and production environment?
+Then provision the necessary infrastructure directly from the az cli and configure github production environment
+```
+
+### Change summary
+
+Removed `staging` from `.github/workflows/deploy.yml`, `.github/workflows/ci.yml`, `Makefile`, `infra/scripts/{terraform.sh,promotion.py,release.py}`, `infra/{bootstrap,platform,workloads}/variables.tf`, and deleted `infra/environments/staging/`; fixed the `test -n` guard in `.github/workflows/deploy.yml` and shortened `production` compact resource names to `rcprod<suffix>` to satisfy Azure's 24-char storage account limit. Provisioned Production `bootstrap` (`rc-production-0330980f-state-rg` / `rcprod0330980fstate`, remote state migrated) and 51/53 Production `platform` resources in `spaincentral` (`rc-production-0330980p-*`), after `francecentral` hit `MaxNumberOfRegionalEnvironmentsInSubExceeded` and PostgreSQL `B_Standard_B1ms` `SkuNotAvailable` (partial `francecentral` RGs deleted).
+
+### Validation and outcome
+
+`make infra-fmt`, `make infra-validate ENV=test`, `make infra-validate ENV=production`, and `make release-test` (17/17) passed. Production `platform` apply is blocked on `azurerm_container_app_environment.main` by Azure for Students' hard subscription limit `MaxNumberOfGlobalEnvironmentsInSubExceeded` (max 1 Container App Environment globally, occupied by `rc-test-0330980f-apps`). Deleting the GitHub `staging` environment and creating `production` via `gh api` returned `403 Must have admin rights to Repository` for account `CodeZobac`. GitHub `production` environment setup, ACR import RBAC, Key Vault secrets, and PostgreSQL role initialization are paused pending the user's decision on the single Container App Environment limit and repo-admin GitHub access.
+
+## 178 — 2026-11-26 — Explain disadvantages of sharing the Container Apps Environment across Test and Production
+
+### Exact input prompt
+
+```text
+WHat are the disadvantages of the solution no. 1?
+```
+
+### Change summary
+
+Explained the trade-offs of sharing `rc-test-0330980f-apps` across `test` and `production` via Global VNet Peering (shared compute/ingress/Log Analytics blast radius, cross-region latency and small peering transfer cost between `francecentral` and `spaincentral`, L3 VNet peering connectivity mitigated by Entra-only RBAC, Terraform coupling + recreating Production's VNet/PostgreSQL on `10.43.0.0/16`, and needing to document the Azure for Students quota constraint transparently for assessment). No project files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+No commands or code changes run; answered from verified Azure subscription limits and current Terraform configuration.
+
+## 179 — 2026-11-26 — Switch to production-only environment and finish Production Azure provisioning
+
+### Exact input prompt
+
+```text
+let's only have the production environment instead
+```
+
+### Change summary
+
+Deleted the Azure `test` resource groups (`rc-test-0330980f-workloads-rg`, `rc-test-0330980f-platform-rg`, `rc-test-0330980f-state-rg` queued with `--no-wait`) to free the subscription's single Container Apps Environment slot, then completed Production `platform` (`rc-production-0330980p-apps` and `deploy_environment` role assignment in `spaincentral`). Populated `auth0-client-secret` and `auth0-secret` in `rcprod0330980pwkv`, initialized Production PostgreSQL Entra roles (`rc-production-0330980p-loan`, `rc-production-0330980p-publisher`, `rc-production-0330980p-migrations`) and `loan` schema grants via a temporary private-network Container App Job (`rc-prod-pg-init`, deleted after completion), and wrote gitignored `infra/environments/production/workloads.backend.hcl` and `infra/environments/production/workloads.tfvars`. Updated `.github/workflows/deploy.yml`, `.github/workflows/ci.yml`, and `Makefile` to a production-only (`main` -> `production`) build-and-deploy flow.
+
+### Validation and outcome
+
+`make infra-fmt`, `make infra-validate ENV=production`, and `make release-test` (17/17) passed. Production `platform` Terraform applied all 53 resources (`rc-production-0330980p-*` in `spaincentral`); `rc-prod-pg-init` execution `rc-prod-pg-init-pp8pauj` succeeded (temporary `microsoft-entra-admin` removal for `rc-production-0330980p-migrations` was skipped by PostgreSQL because it owns the `loan` schema). GitHub `production` environment creation and variable population remain blocked on `CodeZobac` lacking repository admin rights (`HTTP 403` on `environments`), so exact `gh` commands / variable values were provided to the user.
+
+## 180 — 2026-11-30 — Clarify SSH key limitation for GitHub Environments API
+
+### Exact input prompt
+
+```text
+Use this folder .github ssh key and make conections to github to setup this
+```
+
+### Change summary
+
+Checked `.github/` (only `workflows/`, no SSH key file) and `gh auth status` (only `CodeZobac` logged in). Explained that SSH keys only authenticate Git transport (`git push`/`git fetch`), not GitHub REST API endpoints for Environments or Actions Variables, which require an OAuth token or PAT for a repository admin (`TeesideCoderProMax`). No project files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+Verified via `ls -la .github/` and `gh auth status`. Blocked on GitHub repository admin authentication (`TeesideCoderProMax` login via `gh auth login`, or granting `CodeZobac` Admin access on `TeesideCoderProMax/resource.center`).
+
+## 181 — 2026-11-30 — Provide isolated local gh login option for TeesideCoderProMax
+
+### Exact input prompt
+
+```text
+can we run a sandboxed terminal or login with teeside only locally?
+```
+
+### Change summary
+
+Explained how to authenticate `TeesideCoderProMax` in an isolated temporary config directory (`GH_CONFIG_DIR=/tmp/gh-teeside gh auth login -h github.com -p https`) without modifying the global `CodeZobac` `gh` session or git config, so the agent can configure the `production` GitHub environment using `GH_CONFIG_DIR=/tmp/gh-teeside` and delete `/tmp/gh-teeside` afterward. No project files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+No commands or code changes run; awaiting user login in `/tmp/gh-teeside`.
+
+## 182 — 2026-11-30 — Configure GitHub production environment using isolated TeesideCoderProMax session
+
+### Exact input prompt
+
+```text
+Its done, go ahead
+```
+
+### Change summary
+
+Using the isolated `GH_CONFIG_DIR=/tmp/gh-teeside` session (`TeesideCoderProMax`), deleted the `staging` and `test` GitHub environments on `TeesideCoderProMax/resource.center`, created the `production` environment with a custom deployment branch policy restricted to `main`, set all 7 required environment variables (`AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `ACR_NAME`, `ACR_SERVER`, `WORKLOADS_BACKEND_HCL`, `WORKLOADS_TFVARS`), and deleted `/tmp/gh-teeside`. No repository code files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+Verified via `gh api repos/TeesideCoderProMax/resource.center/environments` (`copilot`, `production`), `deployment-branch-policies` (`main`), `gh variable list --env production` (all 7 variables present), and `test ! -e /tmp/gh-teeside`.
+
+## 183 — 2026-11-30 — Explain how to fulfill gated deployment policy with production-only environment
+
+### Exact input prompt
+
+```text
+We had gated deployment policy, how are we gonna fulfill this?
+```
+
+### Change summary
+
+Explained how to fulfill the gated deployment policy with a single live `production` Azure environment: automated CI/pre-deploy gates (`verify` job + `make image-test` before migration/activation), `main`-only deployment branch policy (already set) + GitHub Branch Protection on `main`, and enabling **Required reviewers** + **Prevent self-review** on the GitHub `production` environment (using `CodeZobac` and `TeesideCoderProMax` for independent approval), while transparently documenting Azure for Students' hard global limit of 1 Container Apps Environment (`MaxNumberOfGlobalEnvironmentsInSubExceeded`). No project files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+Checked `.serena/memories/assessment/requirements.md`; no code or cloud changes run.
+
+## 184 — 2026-11-30 — Commit and push production-only infra and workflow changes
+
+### Exact input prompt
+
+```text
+commit
+```
+
+### Change summary
+
+Committed all pending changes in three logical groups on branch `qa` (Terraform/infra script updates removing `staging` and shortening `production` compact names, CI/CD workflow and `Makefile` updates for production-only deployment, and `AI_LOG.md` entries) and pushed to `origin/qa`.
+
+### Validation and outcome
+
+`make infra-fmt`, `make infra-validate ENV=production`, and `make release-test` (17/17) passed prior to committing. Verified `git status --short` is clean and all three commits pushed to `origin/qa`.
