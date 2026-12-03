@@ -7,12 +7,15 @@ locals {
     "auth0-client-secret" = "AUTH0_CLIENT_SECRET"
     "auth0-secret"        = "AUTH0_SECRET"
   }
-  servicebus_namespace   = replace(var.handoff.servicebus_namespace, ".servicebus.windows.net", "")
-  loan_api_name          = "${local.name_prefix}-loan-api"
-  loan_publisher_name    = "${local.name_prefix}-loan-publisher"
-  loan_migrations_name   = "${local.name_prefix}-migrations"
-  notifications_app_name = "${local.name_prefix}-notifications"
-  web_app_name           = "${local.name_prefix}-web"
+  servicebus_namespace = replace(var.handoff.servicebus_namespace, ".servicebus.windows.net", "")
+  # Container Apps and Jobs enforce a 32-character name limit; shorten "production" to "prod"
+  # (matching infra/platform's compact naming) while leaving shorter prefixes like "test" unchanged.
+  app_name_prefix        = replace(local.name_prefix, "-production-", "-prod-")
+  loan_api_name          = "${local.app_name_prefix}-loan-api"
+  loan_publisher_name    = "${local.app_name_prefix}-loan-publisher"
+  loan_migrations_name   = "${local.app_name_prefix}-migrations"
+  notifications_app_name = "${local.app_name_prefix}-notifications"
+  web_app_name           = "${local.app_name_prefix}-web"
 
   base_tags = merge(
     {

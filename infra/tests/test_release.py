@@ -34,7 +34,7 @@ class ReleaseTests(unittest.TestCase):
                     return json.dumps({k: {"value": "https://example.test"} for k in ("loan_api_url", "web_app_url")})
                 return ""
             def console(args, input, **kwargs):
-                values = {"var.handoff.workload_resource_group": "rg", "var.name_prefix": "rc", "var.handoff.environment": "test", "var.seed_demo_data": seed}
+                values = {"var.handoff.workload_resource_group": "rg", "local.app_name_prefix": "rc", "var.handoff.environment": "test", "var.seed_demo_data": seed}
                 expression = input.removeprefix("jsonencode(").removesuffix(")\n")
                 assert "-no-color" in args and input.endswith("\n")
                 return SimpleNamespace(returncode=0, stdout=json.dumps(json.dumps(values[expression])) + "\n", stderr="")

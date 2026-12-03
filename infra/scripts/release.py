@@ -77,7 +77,7 @@ def release(environment):
         raise RuntimeError(f"terraform console returned no JSON for {expression}: "
                            f"stdout={out[:500]!r} stderr={result.stderr.strip()[:500]!r}")
     group = value("var.handoff.workload_resource_group")
-    prefix = value("var.name_prefix")
+    prefix = value("local.app_name_prefix")
     if value("var.handoff.environment") != environment:
         raise ValueError("Foundation environment mismatch")
     if not value("var.seed_demo_data"):
