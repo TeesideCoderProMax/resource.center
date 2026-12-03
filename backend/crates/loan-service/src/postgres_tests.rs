@@ -50,8 +50,13 @@ async fn postgres_tests_migrations_transactions_contention_and_recovery() {
     for i in 0..5 {
         let pg = pg.clone();
         tasks.push(tokio::spawn(async move {
-            pg.reserve_device(student(&format!("s{i}")), "model".into(), "reserve".into())
-                .await
+            pg.reserve_device(
+                student(&format!("s{i}")),
+                "model".into(),
+                2,
+                "reserve".into(),
+            )
+            .await
         }));
     }
     let mut winners = vec![];
@@ -152,7 +157,7 @@ async fn postgres_tests_migrations_transactions_contention_and_recovery() {
     }
     // Re-subscription after a notification must survive a second return.
     let second = pg
-        .reserve_device(student("owner2"), "model".into(), "second".into())
+        .reserve_device(student("owner2"), "model".into(), 2, "second".into())
         .await
         .unwrap();
     pg.subscribe_availability(student("wait1"), "model".into())
@@ -251,6 +256,7 @@ async fn postgres_tests_seed_preserves_live_inventory_and_reservations() {
         .reserve_device(
             student("seed-user"),
             "dell-latitude-7440".into(),
+            2,
             "seed-rerun".into(),
         )
         .await
@@ -287,4 +293,338 @@ async fn postgres_tests_seed_collision_rolls_back_new_models() {
     let row = client.query_one("SELECT (SELECT count(*) FROM loan.device_models), (SELECT model_id FROM loan.device_units WHERE unit_id='unit-lat-001')", &[]).await.unwrap();
     assert_eq!(row.get::<_, i64>(0), 1);
     assert_eq!(row.get::<_, String>(1), "model");
+}
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL; run make backend-test-postgres"]
+async fn postgres_tests_migrations_run_without_database_create_privilege() {
+    // Mirrors the Azure bootstrap (initialize-loan-roles.sql): the migrations role owns the
+    // `loan` schema but has only CONNECT on the database, so it cannot run CREATE SCHEMA.
+    let owner = database("phase4_least_privilege").await;
+    let (client, _permit) = owner.connect_client().await.unwrap();
+    client
+        .batch_execute(
+            "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rc_migrator') THEN
+               CREATE ROLE rc_migrator LOGIN PASSWORD 'local-phase1-test'; END IF; END $$;
+             REVOKE ALL ON DATABASE phase4_least_privilege FROM PUBLIC;
+             GRANT CONNECT ON DATABASE phase4_least_privilege TO rc_migrator;
+             CREATE SCHEMA loan AUTHORIZATION rc_migrator;",
+        )
+        .await
+        .unwrap();
+    let migrator = PostgresAdapter::new(
+        PostgresConfig {
+            host: "localhost".into(),
+            port: std::env::var("RC_TEST_PG_PORT").unwrap().parse().unwrap(),
+            database: "phase4_least_privilege".into(),
+            user: "rc_migrator".into(),
+            static_password: Some("local-phase1-test".into()),
+            max_connections: 2,
+            publisher_role_name: None,
+        },
+        None,
+    );
+    migrator.run_migrations(true).await.unwrap();
+    migrator.run_migrations(true).await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL; run make backend-test-postgres"]
+async fn postgres_tests_campus_catalogue_and_selected_periods() {
+    let pg = database("campus_catalogue").await;
+    pg.run_migrations(true).await.unwrap();
+    let items = pg.list_catalogue().await.unwrap();
+    assert_eq!(items.len(), 36);
+    assert!(items.iter().all(|i| i.loan_duration_days == 14
+        && i.image_url.is_some()
+        && i.image_alt.is_some()
+        && (3..=6).contains(&i.specifications.len())));
+    let (client, _permit) = pg.connect_client().await.unwrap();
+    let inconsistent: i64 = client.query_one("SELECT count(*) FROM loan.device_models m WHERE total_units <> (SELECT count(*) FROM loan.device_units u WHERE u.model_id=m.id) OR available_units <> (SELECT count(*) FROM loan.device_units u WHERE u.model_id=m.id AND u.status='AVAILABLE')", &[]).await.unwrap().get(0);
+    assert_eq!(inconsistent, 0);
+    assert_eq!(
+        client
+            .query_one(
+                "SELECT count(*) FROM loan.device_units WHERE status IN ('RESERVED','COLLECTED')",
+                &[]
+            )
+            .await
+            .unwrap()
+            .get::<_, i64>(0),
+        0
+    );
+    for days in [0, -1, 15] {
+        assert!(pg
+            .reserve_device(
+                student("bad"),
+                "dell-latitude-7440".into(),
+                days,
+                "bad".into()
+            )
+            .await
+            .is_err());
+    }
+    assert!(pg.list_reservations(staff()).await.unwrap().is_empty());
+    assert_eq!(pg.list_catalogue().await.unwrap(), items);
+    assert_eq!(
+        client
+            .query_one("SELECT count(*) FROM loan.outbox_events", &[])
+            .await
+            .unwrap()
+            .get::<_, i64>(0),
+        0
+    );
+    for (model, days) in [("dell-latitude-7440", 1), ("macbook-air-m3", 14)] {
+        let r = pg
+            .reserve_device(student("borrower"), model.into(), days, "valid".into())
+            .await
+            .unwrap();
+        assert_eq!(
+            r.due_at - r.reserved_at,
+            chrono::Duration::days(i64::from(days))
+        );
+    }
+    let before = pg.list_reservations(staff()).await.unwrap();
+    pg.run_migrations(true).await.unwrap();
+    let after = pg.list_reservations(staff()).await.unwrap();
+    assert_eq!(
+        serde_json::to_value(before).unwrap(),
+        serde_json::to_value(after).unwrap()
+    );
+    assert!(client
+        .batch_execute(
+            "UPDATE loan.device_models SET specifications='[1]' WHERE id='dell-latitude-7440'"
+        )
+        .await
+        .is_err());
+    assert!(client
+        .batch_execute(
+            "UPDATE loan.device_models SET loan_duration_days=15 WHERE id='dell-latitude-7440'"
+        )
+        .await
+        .is_err());
+}
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL; run make backend-test-postgres"]
+async fn postgres_tests_campus_metadata_backfill_preserves_staff_edits() {
+    let pg = database("campus_backfill").await;
+    pg.run_migrations(false).await.unwrap();
+    let (client, _permit) = pg.connect_client().await.unwrap();
+    client.batch_execute("INSERT INTO loan.device_models (id,name,category,description,total_units,available_units) VALUES ('dell-latitude-7440','Dell Latitude 7440','Laptop','14-inch business laptop with 16 GB RAM and USB-C dock support for 2-day campus loans.',0,0), ('ipad-air-m2','Staff tablet','Tablet','Staff custom configuration',0,0), ('unrelated','Other equipment','Other','Staff item',0,0)").await.unwrap();
+    pg.run_migrations(true).await.unwrap();
+    let items = pg.list_catalogue().await.unwrap();
+    let dell = items.iter().find(|i| i.id == "dell-latitude-7440").unwrap();
+    assert_eq!(dell.total_units, 0);
+    assert_eq!(dell.specifications.len(), 5);
+    assert!(dell.description.contains("512 GB"));
+    let ipad = items.iter().find(|i| i.id == "ipad-air-m2").unwrap();
+    assert_eq!(ipad.description, "Staff custom configuration");
+    assert!(ipad.specifications.is_empty());
+    assert!(ipad.image_url.is_none());
+    assert!(items.iter().any(|i| i.id == "unrelated"));
+}
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL; run make backend-test-postgres"]
+async fn postgres_tests_unreadable_outbox_row_is_failed_and_others_publish() {
+    let pg = database("unreadable_outbox").await;
+    pg.run_migrations(false).await.unwrap();
+    let valid = build_collection_outbox_event(
+        Uuid::nil(),
+        "s@example.invalid",
+        "Laptop",
+        Utc::now(),
+        "corr",
+    );
+    {
+        let (client, _permit) = pg.connect_client().await.unwrap();
+        let insert = "INSERT INTO loan.outbox_events (event_id,event_type,contract_version,occurred_at,correlation_id,payload) VALUES ($1,$2,1,$3,'corr',$4)";
+        client
+            .execute(
+                insert,
+                &[
+                    &"bad",
+                    &valid.event_type,
+                    &valid.occurred_at,
+                    &serde_json::json!({"bad": true}),
+                ],
+            )
+            .await
+            .unwrap();
+        client
+            .execute(
+                insert,
+                &[
+                    &valid.event_id,
+                    &valid.event_type,
+                    &valid.occurred_at,
+                    &serde_json::to_value(&valid).unwrap(),
+                ],
+            )
+            .await
+            .unwrap();
+    }
+    let batch = pg.claim_pending_batch(10, 60).await.unwrap();
+    assert_eq!(batch.unreadable, 1);
+    let items = batch.items;
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].event_id, valid.event_id);
+    let (client, _permit) = pg.connect_client().await.unwrap();
+    let row = client
+        .query_one(
+            "SELECT status, claimed_until IS NULL, last_error FROM loan.outbox_events WHERE event_id = 'bad'",
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(row.get::<_, String>(0), "FAILED");
+    assert!(row.get::<_, bool>(1));
+    assert!(row.get::<_, String>(2).starts_with("invalid outbox json"));
+    drop(client);
+    assert!(pg
+        .claim_pending_batch(10, 60)
+        .await
+        .unwrap()
+        .items
+        .is_empty());
+}
+
+async fn backend_pid(pg: &PostgresAdapter) -> i32 {
+    let (client, _permit) = pg.connect_client().await.unwrap();
+    client
+        .query_one("SELECT pg_backend_pid()", &[])
+        .await
+        .unwrap()
+        .get(0)
+}
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL; run make backend-test-postgres"]
+async fn postgres_tests_pool_reuses_connections() {
+    let pg = adapter("postgres");
+    assert_eq!(backend_pid(&pg).await, backend_pid(&pg).await);
+}
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL; run make backend-test-postgres"]
+async fn postgres_tests_pool_discards_closed_connection() {
+    let pg = adapter("postgres");
+    let first = backend_pid(&pg).await;
+    let killer = adapter("postgres");
+    let (client, _permit) = killer.connect_client().await.unwrap();
+    client
+        .execute("SELECT pg_terminate_backend($1)", &[&first])
+        .await
+        .unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert_ne!(backend_pid(&pg).await, first);
+}
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL; run make backend-test-postgres"]
+async fn postgres_tests_pool_reuses_connection_after_rolled_back_transaction() {
+    let pg = adapter("postgres");
+    {
+        let (mut client, _permit) = pg.connect_client().await.unwrap();
+        let tx = client.transaction().await.unwrap();
+        assert!(tx.execute("SELECT 1/0", &[]).await.is_err());
+    }
+    let (client, _permit) = pg.connect_client().await.unwrap();
+    let in_tx: Option<i64> = client
+        .query_one("SELECT txid_current_if_assigned()::text::bigint", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(in_tx, None);
+    client.query_one("SELECT 1", &[]).await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL; run make backend-test-postgres"]
+async fn postgres_tests_pool_does_not_reuse_open_transaction() {
+    let pg = adapter("postgres");
+    {
+        // A request cancelled after BEGIN but before a Transaction exists queues no ROLLBACK.
+        let (client, _permit) = pg.connect_client().await.unwrap();
+        client
+            .batch_execute("BEGIN; CREATE TEMP TABLE leak_probe (x int)")
+            .await
+            .unwrap();
+    }
+    let (client, _permit) = pg.connect_client().await.unwrap();
+    let fresh: bool = client
+        .query_one("SELECT to_regclass('pg_temp.leak_probe') IS NULL", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert!(
+        fresh,
+        "borrowed connection was still inside an earlier transaction"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL; run make backend-test-postgres"]
+async fn postgres_tests_staff_inventory_crud_and_maintenance() {
+    let pg = database("phase_staff_inventory").await;
+    pg.run_migrations(false).await.unwrap();
+
+    let created = pg
+        .create_device_model(
+            staff(),
+            crate::domain::CreateDeviceModelInput {
+                id: "pg-test-cam".into(),
+                name: "PG Test Camera".into(),
+                category: "Camera".into(),
+                description: "PostgreSQL inventory test camera".into(),
+                loan_duration_days: 7,
+                image_url: "/catalogue/canon-eos-r50.webp".into(),
+                image_alt: "PG Test Camera".into(),
+                specifications: vec![crate::domain::DeviceSpecification {
+                    label: "Sensor".into(),
+                    value: "APS-C".into(),
+                }],
+                units: vec![crate::domain::NewDeviceUnitInput {
+                    serial_number: "PG-CAM-001".into(),
+                    status: "MAINTENANCE".into(),
+                }],
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(created.total_units, 1);
+    assert_eq!(created.available_units, 0);
+    let unit_id = created.units[0].unit_id.clone();
+
+    pg.subscribe_availability(student("wait-pg"), "pg-test-cam".into())
+        .await
+        .unwrap();
+    let updated = pg
+        .set_unit_status(
+            staff(),
+            unit_id.clone(),
+            "AVAILABLE".into(),
+            "corr-inv".into(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(updated.status, "AVAILABLE");
+
+    let inv = pg.list_staff_inventory(staff()).await.unwrap();
+    assert_eq!(inv[0].available_units, 1);
+
+    pg.set_unit_status(
+        staff(),
+        unit_id.clone(),
+        "MAINTENANCE".into(),
+        "corr-inv2".into(),
+    )
+    .await
+    .unwrap();
+    pg.delete_device_unit(staff(), unit_id).await.unwrap();
+    pg.delete_device_model(staff(), "pg-test-cam".into())
+        .await
+        .unwrap();
+    assert!(pg.list_staff_inventory(staff()).await.unwrap().is_empty());
 }

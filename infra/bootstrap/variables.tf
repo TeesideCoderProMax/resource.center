@@ -4,8 +4,8 @@ variable "location" { type = string }
 variable "environment" {
   type = string
   validation {
-    condition     = contains(["test", "staging", "production"], var.environment)
-    error_message = "Choose test, staging or production explicitly."
+    condition     = contains(["test", "production"], var.environment)
+    error_message = "Choose test or production explicitly."
   }
 }
 variable "name_suffix" {
@@ -16,7 +16,8 @@ variable "name_suffix" {
   }
 }
 locals {
-  prefix  = "rc-${var.environment}-${var.name_suffix}"
-  compact = "rc${var.environment}${var.name_suffix}"
-  tags    = { project = "resource-center", environment = var.environment, managed_by = "terraform" }
+  prefix    = "rc-${var.environment}-${var.name_suffix}"
+  env_short = var.environment == "production" ? "prod" : var.environment
+  compact   = "rc${local.env_short}${var.name_suffix}"
+  tags      = { project = "resource-center", environment = var.environment, managed_by = "terraform" }
 }

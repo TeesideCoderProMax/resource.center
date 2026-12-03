@@ -33,13 +33,15 @@ def check(api, web, version, allow_unconfigured=False):
     assert code == 200, "Catalogue failed"
     # Catalogue wraps model rows in the items array.
     models = catalogue["items"]
-    assert models and all(m["loanDurationDays"] == 2 for m in models), "Invalid or empty catalogue"
-    code, _, _ = request(api + "/api/v1/reservations", b'{"modelId":"dell-latitude-7440"}')
+    assert models and all(type(m["loanDurationDays"]) is int and 1 <= m["loanDurationDays"] <= 14 for m in models), "Invalid or empty catalogue"
+    code, _, _ = request(api + "/api/v1/reservations", b'{"modelId":"dell-latitude-7440","loanDurationDays":1}')
     assert code == 401 or (allow_unconfigured and code == 503), "Unauthenticated write did not fail closed"
     code, health, _ = request(web + "/api/health")
     assert code == 200 and health["status"] == "ok" and health["version"] == version, "Web health/version mismatch"
     if not allow_unconfigured:
         assert ready["auth0Configured"] and health["auth0Configured"], "Auth0 configuration is missing"
+        code, web_ready, _ = request(web + "/api/ready")
+        assert code == 200 and web_ready["loanApi"] == "reachable", "Web cannot reach the Loan API"
 
 
 def main():

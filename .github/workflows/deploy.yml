@@ -1,23 +1,12 @@
-name: Deploy & Promote
+name: Deploy Production
 on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      target_environment:
-        description: Target environment
-        required: true
-        default: test
-        type: choice
-        options: [test, staging, production]
-      test_run_id:
-        description: Successful main push Test release run ID (promotion only)
-        type: string
-        required: false
 permissions:
   contents: read
 concurrency:
-  group: deploy-${{ inputs.target_environment || 'test' }}
+  group: deploy-production
   cancel-in-progress: false
 jobs:
   verify:
@@ -41,6 +30,7 @@ jobs:
         with:
           terraform_version: "1.14.3"
       - run: npm --prefix frontend ci
+      - run: npm --prefix frontend exec playwright install -- --with-deps chromium
       - name: All checks including real PostgreSQL
         shell: bash
         run: |
@@ -58,14 +48,13 @@ jobs:
     timeout-minutes: 45
     needs: verify
     runs-on: ubuntu-latest
-    environment: ${{ inputs.target_environment || 'test' }}
+    environment: production
     permissions:
       contents: read
       actions: read
       id-token: write
     env:
-      TARGET_ENV: ${{ inputs.target_environment || 'test' }}
-      TEST_RUN_ID: ${{ inputs.test_run_id }}
+      TARGET_ENV: production
       GH_TOKEN: ${{ github.token }}
       ARM_USE_OIDC: 'true'
       ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
@@ -76,16 +65,16 @@ jobs:
       TF_VAR_service_version: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
-      - name: Verify actual promotion rules and tested release
-        if: env.TARGET_ENV != 'test'
-        run: python3 infra/scripts/promotion.py "$TARGET_ENV" "$TEST_RUN_ID"
       - name: Load reviewed environment configuration
         env:
           WORKLOADS_TFVARS: ${{ vars.WORKLOADS_TFVARS }}
           WORKLOADS_BACKEND_HCL: ${{ vars.WORKLOADS_BACKEND_HCL }}
         run: |
-          test -n "$WORKLOADS_TFVARS" && test -n "$WORKLOADS_BACKEND_HCL"
-          test -n "$ARM_CLIENT_ID" && test -n "$ARM_TENANT_ID" && test -n "$ARM_SUBSCRIPTION_ID"
+          test -n "$WORKLOADS_TFVARS"
+          test -n "$WORKLOADS_BACKEND_HCL"
+          test -n "$ARM_CLIENT_ID"
+          test -n "$ARM_TENANT_ID"
+          test -n "$ARM_SUBSCRIPTION_ID"
           printf '%s\n' "$WORKLOADS_TFVARS" > "infra/environments/$TARGET_ENV/workloads.tfvars"
           printf '%s\n' "$WORKLOADS_BACKEND_HCL" > "infra/environments/$TARGET_ENV/workloads.backend.hcl"
       - uses: hashicorp/setup-terraform@v3
@@ -97,11 +86,11 @@ jobs:
           client-id: ${{ env.ARM_CLIENT_ID }}
           tenant-id: ${{ env.ARM_TENANT_ID }}
           subscription-id: ${{ env.ARM_SUBSCRIPTION_ID }}
-      - name: Build Test images once
-        if: env.TARGET_ENV == 'test'
+      - name: Build Production images once
         run: |
           set -euo pipefail
-          test -n "$ACR_NAME" && test -n "$ACR_SERVER"
+          test -n "$ACR_NAME"
+          test -n "$ACR_SERVER"
           az acr login --name "$ACR_NAME"
           for component in backend web; do
             context=backend
@@ -110,31 +99,18 @@ jobs:
             docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image" "$context"
             docker tag "$image" "rc-$component:ci"
             docker push "$image"
-            digest=$(docker inspect --format='{{index .RepoDigests 0}}' "$image")
+            # The local rc-*:ci tag can add a registry-less RepoDigests entry; take the ACR one.
+            digest=$(docker inspect --format='{{range .RepoDigests}}{{println .}}{{end}}' "$image" | grep "^$ACR_SERVER/" | head -n1)
+            test -n "$digest"
             echo "TF_VAR_${component}_image=$digest" >> "$GITHUB_ENV"
           done
           # Test the same images before any target migration or app activation.
           make image-test
-      - name: Copy verified digests to isolated target registry
-        if: env.TARGET_ENV != 'test'
-        run: |
-          set -euo pipefail
-          test -n "$ACR_NAME" && test -n "$ACR_SERVER"
-          for component in backend web; do
-            key="TF_VAR_${component}_image"
-            source="${!key}"
-            digest="${source##*@}"
-            tag="rc-$component:$TF_VAR_service_version"
-            az acr import --name "$ACR_NAME" --source "$source" --image "$tag" --force
-            actual=$(az acr repository show --name "$ACR_NAME" --image "$tag" --query digest -o tsv)
-            test "$actual" = "$digest"
-            echo "${key}=$ACR_SERVER/rc-$component@$digest" >> "$GITHUB_ENV"
-          done
       - name: Drain, migrate and seed, activate, then smoke
         run: python3 infra/scripts/release.py "$TARGET_ENV"
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.TARGET_ENV }}-release
+          name: production-release
           path: release.json
           if-no-files-found: error
       - name: Release identity

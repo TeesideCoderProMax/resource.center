@@ -2,8 +2,8 @@ variable "environment" {
   description = "Explicit deployment environment."
   type        = string
   validation {
-    condition     = contains(["test", "staging", "production"], var.environment)
-    error_message = "Environment must be test, staging, or production."
+    condition     = contains(["test", "production"], var.environment)
+    error_message = "Environment must be test or production."
   }
 }
 
@@ -53,6 +53,8 @@ variable "handoff" {
     }))
     location                = string
     notifications_vault_uri = string
+    # Empty until the platform with the web vault is applied; web secrets are then skipped.
+    web_vault_uri           = optional(string, "")
     platform_resource_group = string
     postgres_database       = string
     postgres_host           = string

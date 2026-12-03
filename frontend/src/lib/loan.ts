@@ -4,9 +4,42 @@ export interface DeviceModelSummary {
   name: string;
   category: string;
   description: string;
+  /** Maximum period; the borrower chooses the actual reservation length. */
   loanDurationDays: number;
+  imageUrl?: string | null;
+  imageAlt?: string | null;
+  specifications?: { label: string; value: string }[];
   totalUnits: number;
   availableUnits: number;
+}
+
+export type DeviceUnitStatus = "AVAILABLE" | "RESERVED" | "COLLECTED" | "MAINTENANCE";
+
+export interface DeviceUnitSummary {
+  unitId: string;
+  serialNumber: string;
+  status: DeviceUnitStatus;
+}
+
+export interface StaffInventoryModel extends DeviceModelSummary {
+  units: DeviceUnitSummary[];
+}
+
+export interface NewDeviceUnitInput {
+  serialNumber: string;
+  status: "AVAILABLE" | "MAINTENANCE";
+}
+
+export interface CreateDeviceModelInput {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  loanDurationDays: number;
+  imageUrl: string;
+  imageAlt: string;
+  specifications: { label: string; value: string }[];
+  units: NewDeviceUnitInput[];
 }
 
 export interface ReservationRow {
