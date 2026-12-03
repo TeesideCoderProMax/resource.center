@@ -3918,3 +3918,40 @@ Committed all pending changes in three logical groups on branch `qa` (Terraform/
 ### Validation and outcome
 
 `make infra-fmt`, `make infra-validate ENV=production`, and `make release-test` (17/17) passed prior to committing. Verified `git status --short` is clean and all three commits pushed to `origin/qa`.
+
+## 185 — 2026-12-03 — Fix production Container App and Job 32-character name limit
+
+### Exact input prompt
+
+```text
+The job failed because the Terraform plan command in Deploy Production returned exit code 1.
+The failure occurred while running:
+Text
+terraform -chdir=infra/workloads plan -input=false -lock-timeout=60s \ -var-file=infra/environments/production/workloads.tfvars \ -var=environment=production
+The job log only included the traceback and not Terraform’s specific diagnostic, so the exact validation, authentication, provider, or configuration error is not visible here. Inspect the earlier Terraform output in [the failed job log](https://github.com/TeesideCoderProMax/resource.center/actions/runs/47193545727/job/144567696243) for lines beginning with Error: or Planning failed!.
+Fix depends on that message; likely causes are an invalid variable, backend lock/authentication problem, or a provider/Azure configuration error.
+```
+
+### Change summary
+
+Inspected failed GitHub Actions job `144567696243` (run `47193545727`) and found `Error: "name" must not exceed 32 characters` on `azurerm_container_app_job.migrations` (`rc-production-0330980p-migrations`, 33 chars; `notifications` and `loan-publisher` also exceeded 32 chars). Added `local.app_name_prefix = replace(local.name_prefix, "-production-", "-prod-")` in `infra/workloads/main.tf` for all five Container App / Job names, and updated `infra/scripts/release.py` and `infra/tests/test_release.py` to read `local.app_name_prefix` from Terraform.
+
+### Validation and outcome
+
+`make infra-fmt`, `make infra-validate ENV=production`, and `make release-test` (17/17 tests) all passed. Verified via `terraform -chdir=infra/workloads console` against `infra/environments/production/workloads.tfvars` that `local.app_name_prefix` resolves to `rc-prod-0330980p` and all five Container App / Job names are <= 32 characters (20–31 chars).
+
+## 186 — 2026-12-03 — Commit and push production naming fix straight to main
+
+### Exact input prompt
+
+```text
+Great! Pls push straight to main
+```
+
+### Change summary
+
+Switched to `main` synced with `origin/main`, committed the production Container App/Job 32-character naming fix (`infra/workloads/main.tf`, `infra/scripts/release.py`, `infra/tests/test_release.py`) and `AI_LOG.md` entries in two logical commits, and pushed directly to `origin/main`.
+
+### Validation and outcome
+
+All checks (`make infra-fmt`, `make infra-validate ENV=production`, `make release-test`, and `terraform console` name verification) passed prior to committing; verified clean working tree and push to `origin/main`.
