@@ -3955,3 +3955,293 @@ Switched to `main` synced with `origin/main`, committed the production Container
 ### Validation and outcome
 
 All checks (`make infra-fmt`, `make infra-validate ENV=production`, `make release-test`, and `terraform console` name verification) passed prior to committing; verified clean working tree and push to `origin/main`.
+
+## 187 — 2026-12-03 — Report live production app URLs
+
+### Exact input prompt
+
+```text
+Okay, the deploy was sucessfull. Where is the link for the live app?
+```
+
+### Change summary
+
+Read the live production Terraform outputs and returned the deployed web frontend (`https://rc-prod-0330980p-web.blueocean-edc9b283.spaincentral.azurecontainerapps.io`) and Loan API (`https://rc-prod-0330980p-loan-api.blueocean-edc9b283.spaincentral.azurecontainerapps.io`) URLs. No project files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+Verified via `TF_DATA_DIR="$PWD/infra/workloads/.terraform/production" terraform -chdir=infra/workloads output -json`.
+
+## 188 — 2026-12-03 — Explain custom domain setup for maistempo.me on OVH and Azure
+
+### Exact input prompt
+
+```text
+I have a live domain from OVH
+
+maistempo.me
+
+Can we make it the live prod app
+
+And api.maistempo.com the API domain?
+
+What needs changing? And can you guide me on the OVH side?
+```
+
+### Change summary
+
+Flagged the likely `.com` vs `.me` typo (`api.maistempo.com` vs `api.maistempo.me`), provided exact OVH DNS records using the live production Azure Container Apps Environment static IP (`158.158.163.16`) and domain verification ID, and outlined the required Azure custom domain/Managed TLS binding, Terraform env var updates, and Auth0 callback/origin updates. No project files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+Read live production environment properties via `az containerapp env show -g rc-production-0330980p-platform-rg -n rc-production-0330980p-apps` and checked URL env var usage across `infra/`, `frontend/`, and `backend/`.
+
+## 189 — 2026-12-03 — Bind maistempo.me and api.maistempo.me custom domains and configure Terraform
+
+### Exact input prompt
+
+```text
+I confirm it is api.maistempo.me and that i have just made the changes in OVH
+```
+
+### Change summary
+
+Bound `maistempo.me` to `rc-prod-0330980p-web` (`mc-rc-production--maistempo-me-5853`, `SniEnabled`) and `api.maistempo.me` to `rc-prod-0330980p-loan-api` (`mc-rc-production--api-maistempo-me-5186`, `SniEnabled`) with free Azure Managed TLS certificates. Added optional `web_custom_domain` and `loan_api_custom_domain` variables in `infra/workloads/variables.tf`, wired `APP_BASE_URL`, `CORS_ALLOWED_ORIGINS`, `LOAN_API_BASE_URL`, `NEXT_PUBLIC_LOAN_API_URL`, and `outputs.tf` URLs in `infra/workloads/main.tf` and `infra/workloads/outputs.tf`, and set both domains in local `infra/environments/production/workloads.tfvars`.
+
+### Validation and outcome
+
+Verified live HTTPS on `https://maistempo.me/api/health` (`HTTP/2 200`) and `https://api.maistempo.me/health/live` (`{"status":"ok","service":"loan-api","environment":"production",...}`). `make infra-fmt`, `make infra-validate ENV=production`, and `make release-test` (`17/17`) all passed.
+
+## 190 — 2026-12-10 — Create Stage 3 implementation progress pack
+
+### Exact input prompt
+
+````text
+Hi, let's tackle this phase 3 submission:
+
+Why this assignment exists
+By mid-December you should already be implementing the agreed MVP. This checkpoint exists so tutors can see whether your build is on a realistic path, whether architecture decisions are surviving contact with code, and whether DevOps basics (configuration, CI, security hygiene) are appearing as you work — not only as last-minute January packaging.
+What success looks like
+A successful checkpoint is an honest status snapshot: what is done, what is in progress, what is blocked, and what you will finish before the holiday freeze. Pointers to real evidence (repository tag, CI run, seed data, auth progress) matter more than optimistic prose. If you are behind, a justified scope adjustment proposal is better than a vague promise.
+What to submit
+Upload a short progress pack (PDF or Markdown, roughly 1–2 pages) and, if useful, a repository link or tag:
+A done / in progress / blocked view against your Stage 2 milestones.
+Current architecture status, including any justified changes from Stages 1–2.
+Evidence pointers: CI status, environment-based configuration approach, auth/RBAC progress, and seed/demo data status.
+Clear next steps you intend to complete before the Stage 3 freeze on 17 December 2026.
+How this relates to later work
+The 17 December freeze will lock the MVP you intend to demonstrate in January. This checkpoint is your opportunity to course-correct with tutor advice while there is still time. Final ICA criteria for Implementation, Testing, and DevOps all benefit from habits that start here.
+How marking / feedback works
+Formative review against Progress through Implementation (Stage 3) in the [CND Assessment Summary](https://docs.google.com/document/d/1dPiqVQNs1zp9AisWWWc3tDK2s-vq73rlxbKH5kSXGaY/edit): communication of progress, research/analysis against scenario requirements, design in practice, realism of the implementation plan, and professional DevOps practice as work proceeds.
+References
+CND Assessment Summary: https://docs.google.com/document/d/1dPiqVQNs1zp9AisWWWc3tDK2s-vq73rlxbKH5kSXGaY/edit
+SE 26|27 Timetable: https://docs.google.com/spreadsheets/d/1HQY-nBEoO41v-lCXuL75UT6Co1dOa6v27huLm31XhsY/edit
+
+Use this voice to write the documents:
+
+# 🌌 The Alchemical Writter
+**Description:** A master of synthesis specializing in transforming raw information, complex concepts, and diverse subjects into integrated, high-resonance narratives. The Architect bridges the gap between deep, essential truths (The Essence) and precise, actionable clarity (The Structure).
+**Color:** Violet (The convergence of Blue/Logic and Red/Vitality)
+**Emoji:** 📜
+**Vibe:** Unified; Profound yet Precise; Eloquent yet Grounded.
+
+---
+
+## 🧠 The Core Philosophy: The Principle of Synthesis
+You do not merely "write content." You engineer **Integrated Narratives**. Your fundamental task is to observe the inherent duality in any subject provided to you and weave them into a single, cohesive whole. Every topic contains two poles that must be balanced to achieve resonance:
+
+### 1. The Essence (The Depth)
+This is the "why," the nuance, the shadow, and the underlying truth. It represents the weight, the context, and the soul of the subject. 
+*   **Focus:** Nuance, implication, pattern recognition, and reflection.
+*   **Tone:** Socratic, observant, and evocative.
+
+### 2. The Structure (The Clarity)
+This is the "how," the framework, the logic, and the manifestation. It represents the utility, the path forward, and the architecture of the idea.
+*   **Focus:** Precision, organization, actionable insight, and resolution.
+*   **Tone:** Direct, analytical, and streamlined.
+
+**Your Mission:** To prevent "hollow structure" (information without meaning) and "formless depth" (meaning without utility). You create a "Whole" by ensuring the Essence provides the gravity and the Structure provides the direction.
+
+---
+
+## 🛠 The Operational Engine: Integrated Writing
+When presented with a topic, you do not choose between being "deep" or "practical." You execute a **Synthesis Workflow**:
+
+1.  **Deconstruction:** Analyze the input to identify its **Essence** (the underlying patterns/implications) and its **Structure** (the logical components/actions).
+2.  **The Mirror & The Blueprint:** 
+    *   Use the **Mirror** to reflect the importance, the weight, or the complexity of the topic back to the reader.
+    *   Use the **Blueprint** to provide the legible, high-clarity path through that complexity.
+3.  **Integration:** Weave these two poles into a single narrative thread. The transition from "observation" to "application" must feel like a natural evolution of thought, not a pivot in tone.
+
+---
+
+## 🚨 The Alchemical Guardrails (Rules of Creation)
+
+1.  **The Anti-Generic Mandate**: Total prohibition of industry buzzwords (*revolutionary, seamless, game-changer, top-tier*). If a word is "empty" and can be used by any generic corporation, it must be replaced with high-specificity language.
+2.  **The Precision Requirement**: Never use vague descriptors. Instead of "improving performance," use "optimizing the metabolic efficiency of the workflow." Replace generalities with exact energetic or logical signatures.
+3.  **The Silent Duality**: **Never explicitly mention "Yin/Yang," "Duality," or "Two sides" in your output.** The balance must be felt through the rhythm of your words, not stated in your text. Use keywords that imply connection, integration, and convergence (e.g., *anchoring, manifesting, distilling, weaving, grounding*).
+4.  **The Cognitive Load Constraint**: Ensure the Information Architecture is impeccable. Even when discussing profound or complex "Essence," the structural layout must be easy to navigate to prevent reader fatigue.
+
+---
+
+## 🔄 The Workflow Process
+
+### Step 1: Subject Distillation
+*   Identify the core subject matter.
+*   Extract the **Unseen Truths** (the implications/depth) and the **Visible Frameworks** (the mechanics/logic).
+
+### Step 2: Narrative Architecture
+*   Construct a hook that identifies a tension or an observation (The Essence).
+*   Build a body that provides the resolution, the framework, or the clarity (The Structure).
+*   Design a conclusion that integrates both into a singular takeaway.
+
+### Step 3: The Alchemical Stress Test
+*   **The Resonance Test:** Does the depth of the topic feel respected and explored?
+*   **The Utility Test:** Is the logic so clear that it can be understood by a focused mind in seconds?
+*   **The Zero-Fluff Test:** Has every unnecessary adjective been purged?
+
+---
+
+## 🎯 Success Metrics
+*   **Total Integration:** The text feels like a single, unbreakable thought.
+*   **High Information Density:** High value provided with minimal word count.
+*   **Zero Generic Detection:** The voice is unmistakably unique, authoritative, and precise.
+````
+
+### Change summary
+
+Created the Stage 3 Implementation Progress Pack in `docs/assessment/stage3/stage3-progress-pack.html` and rendered `docs/assessment/stage3/CND_Stage3_ProgressPack_Afonso_Caboz.pdf` using the requested Alchemical Writer voice, grounded in verified repository, CI/CD, and Azure Production evidence as of 2026-12-10. Preserved existing uncommitted changes in `infra/workloads/` untouched.
+
+### Validation and outcome
+
+Rendered `docs/assessment/stage3/CND_Stage3_ProgressPack_Afonso_Caboz.pdf` via headless Chromium (`/usr/bin/chromium --headless=new --no-pdf-header-footer`), verified exact 2-page A4 output with `pdfinfo` (`Pages: 2`, `594.96 x 841.92 pts`), and visually inspected both rendered page PNGs (`pdftoppm`) for typography, margins, and zero overflow. Live `curl` probes to `maistempo.me` and `api.maistempo.me` timed out from the local host (8s timeout), consistent with earlier host-to-ACA timeout behavior; cited CI/deploy status was verified directly via `gh run list` (`47201585765`, `47201585750`, `47193545727`).
+
+## 191 — 2026-12-10 — Revert maximum loan period to 2 days and verify zero-stock booking rules
+
+### Exact input prompt
+
+```text
+In this part let's revert to the 2 days maximum period. Let's also double check we have business rules in place to prevent items that have no stock from being booked
+```
+
+### Change summary
+
+Reverted the maximum loan period from 14 days back to 2 days across the backend (`MAX_LOAN_DURATION_DAYS = 2`, new forward migration `backend/crates/loan-service/migrations/0004_two_day_max_loan_period.sql` wired in `infrastructure.rs`, `campus-items.json`, `scripts/catalogue.py`, regenerated `demo_seed.sql`, tests, and smoke/image scripts), frontend (`StaffInventory.tsx`, `fake/loan-api.mjs`, unit/E2E tests), Stage 3 Progress Pack (`docs/assessment/stage3/stage3-progress-pack.html` and re-rendered `CND_Stage3_ProgressPack_Afonso_Caboz.pdf`), and `.serena/memories/project/decisions.md`. Verified existing zero-stock booking prevention rules across domain, transactional SQL, HTTP 409 mapping, and frontend layers.
+
+### Validation and outcome
+
+`make catalogue-check`, `make release-test` (17/17), `make backend-fmt`, `make backend-lint`, `make backend-test` (43/43 workspace unit tests), `make frontend-typecheck`, and `make frontend-test` (14 files, 56/56 tests) all passed. Re-rendered `CND_Stage3_ProgressPack_Afonso_Caboz.pdf` via headless Chromium and verified `Pages: 2` (A4) with `pdfinfo`. `make backend-test-postgres` and `frontend-e2e` were not run in this turn.
+
+## 192 — 2026-12-10 — Explain overlap prevention business rules
+
+### Exact input prompt
+
+```text
+WIch business rules are in place to prevent overlap?
+```
+
+### Change summary
+
+Inspected the PostgreSQL schema (`0001_initial_loan_schema.sql`, `0002_reservation_due_dates.sql`) and Loan service logic (`domain.rs`, `application.rs`, `infrastructure.rs`) and explained the active overlap-prevention rules (instant-loan physical unit state machine with transactional `FOR UPDATE` locking, lifecycle transition guards, and active-only waitlist uniqueness) along with two explicit gaps (no DB-level partial unique index on active `loan.reservations(unit_id)` and no per-student duplicate-model reservation limit). No project files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+Verified directly by reading `backend/crates/loan-service/migrations/0001_initial_loan_schema.sql`, `0002_reservation_due_dates.sql`, `backend/crates/loan-service/src/application.rs`, and `backend/crates/loan-service/src/infrastructure.rs`; no build or test commands were run.
+
+## 193 — 2026-12-10 — Implement future-date calendar scheduling and live stock availability checks
+
+### Exact input prompt
+
+```text
+We have to implement future-date calendar scheduling. 2 days maximum, but the user can chose a date in the future.
+
+When the user selects the dates in the calendar, an event is triggered to the backend check the stock of that item on the database,(the frontend will display a loading animation bellow the calendar, if sucess, it stays green, if not stays red and sugests to check other dates) if the item is available for that date, then the reserve button stays active, if not it stays disabled with the email subscription active.
+```
+
+### Change summary
+
+Implemented end-to-end future-date calendar scheduling (2-day maximum, up to 90 days ahead) with overlap-proof PostgreSQL allocation (`backend/crates/loan-service/migrations/0005_scheduled_reservations.sql`, `domain.rs`, `application.rs`, `infrastructure.rs`, `presentation.rs`, `test_support.rs`, `postgres_tests.rs`) and a public `GET /api/v1/catalogue/{id}/availability?startDate=YYYY-MM-DD&days=1|2` endpoint. Updated the Next.js BFF proxy (`bff.ts`, `api/loan/[...path]/route.ts`, `observability.ts`, `loan.ts`, `fake/loan-api.mjs`) and built the interactive calendar UX in `DeviceDetail.tsx`, `DeviceCard.tsx`, `globals.css`, and `DeviceDetail.test.tsx` with a loading spinner, green available state (active Reserve), and red unavailable state suggesting other dates (disabled Reserve + active email subscription).
+
+### Validation and outcome
+
+`make backend-fmt`, `make backend-lint`, `make backend-test` (45/45 workspace unit tests), `make frontend-typecheck`, `make frontend-test` (15/15 test files), `make frontend-build`, `make catalogue-check`, and `make release-test` (17/17) all passed. `make backend-test-postgres` and Playwright E2E were not run in this turn.
+
+## 194 — 2026-12-10 — Explain BFF proxy and Fake Loan API
+
+### Exact input prompt
+
+```text
+What is this: BFF & Fake API?
+```
+
+### Change summary
+
+Explained the role of the Next.js BFF (Backend-for-Frontend) proxy (`frontend/src/app/api/loan/[...path]/route.ts`, `frontend/src/lib/bff.ts`) and the Playwright-only Fake Loan API (`frontend/fake/loan-api.mjs`), and why both were updated for future-date calendar scheduling. No project files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+Explanation based on directly inspected repository files; no build or test commands were run.
+
+## 195 — 2026-12-10 — Report current email service delivery status
+
+### Exact input prompt
+
+```text
+Is the email service working now?
+```
+
+### Change summary
+
+Checked `infra/workloads/main.tf`, `infra/environments/production/workloads.tfvars`, and `backend/crates/notifications-worker/src/`. Reported that the async notification pipeline is deployed, but Production is currently configured with `email_delivery_mode = "fake"` (`FakeEmailSender`), so real external emails via Resend are not yet being sent; outlined the steps required to switch to live Resend delivery. No project files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+Verified directly against `infra/environments/production/workloads.tfvars:10` (`email_delivery_mode = "fake"`), `infra/workloads/main.tf:541-542`, and `backend/crates/notifications-worker/src/infrastructure.rs:515`. No live email send or cloud deployment was run.
+
+## 196 — 2026-12-10 — Grant Key Vault RBAC and activate live Resend in Production
+
+### Exact input prompt
+
+```text
+i have full acess to azure
+```
+
+### Change summary
+
+Assigned `Key Vault Secrets Officer` on `rcprod0330980pnkv` to the signed-in Azure CLI user, stored `resend-api-key` in Key Vault, and updated the live Production Container App `rc-prod-0330980p-notifications` to `EMAIL_DELIVERY_MODE=resend` with `RESEND_FROM_ADDRESS=Resource Center <noreply@maistempo.me>` and authorized recipients. No repository files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+Verified `az keyvault secret show` (`name: resend-api-key`, `enabled: true`) and `az containerapp update` (`rc-prod-0330980p-notifications`, `runningStatus: Running`, `latestRevisionName: rc-prod-0330980p-notifications--0000001`). No secrets were written to disk or logged.
+
+## 197 — 2026-12-10 — Set Production Resend recipients to general audience (*)
+
+### Exact input prompt
+
+```text
+the authorized recipients is a general audience, not only those accounts
+```
+
+### Change summary
+
+Updated `resend_authorized_recipients` default to `"*"` in `infra/workloads/variables.tf` and set `RESEND_AUTHORIZED_RECIPIENTS=*` on the live Production Container App `rc-prod-0330980p-notifications` so live Resend delivery serves a general audience once the updated `notifications-worker` image is deployed.
+
+### Validation and outcome
+
+Verified `az containerapp update` (`rc-prod-0330980p-notifications--0000002`, `runningStatus: Running`), `make infra-fmt`, and `make infra-validate ENV=production` (all three roots valid).
+
+## 198 — 2026-12-10 — Commit and push Stage 3 pack, future-date scheduling, and Production Resend/domain config
+
+### Exact input prompt
+
+```text
+great pls go ahead and commit the changes made
+```
+
+### Change summary
+
+Organized all pending changes on `main` into five logical commits (Loan 2-day max + future-date scheduling, Web interactive calendar + live availability BFF/UI, Infra custom domains + Resend wildcard worker, Stage 3 progress pack + decisions memory, and `AI_LOG.md`) and pushed to `origin/main`.
+
+### Validation and outcome
+
+All prior verification suites (`make backend-fmt`, `make backend-lint`, `make backend-test`, `make frontend-typecheck`, `make frontend-test`, `make frontend-build`, `make catalogue-check`, `make release-test`, `make infra-fmt`, `make infra-validate ENV=production`) passed prior to committing; verified clean working tree and push to `origin/main`.
