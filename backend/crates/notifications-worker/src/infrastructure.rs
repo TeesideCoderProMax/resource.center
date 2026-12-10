@@ -528,7 +528,9 @@ impl EmailDeliveryPort for ConfigurableEmailSender {
         }
 
         let recipient_lower = request.recipient.trim().to_ascii_lowercase();
-        if !self.authorized_recipients.contains(&recipient_lower) {
+        if !self.authorized_recipients.contains("*")
+            && !self.authorized_recipients.contains(&recipient_lower)
+        {
             return Err(DeliveryError::UnauthorizedRecipient);
         }
 

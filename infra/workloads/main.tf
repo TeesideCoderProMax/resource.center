@@ -16,6 +16,8 @@ locals {
   loan_migrations_name   = "${local.app_name_prefix}-migrations"
   notifications_app_name = "${local.app_name_prefix}-notifications"
   web_app_name           = "${local.app_name_prefix}-web"
+  web_base_url           = var.web_custom_domain != "" ? "https://${var.web_custom_domain}" : "https://${local.web_app_name}.blueocean-edc9b283.spaincentral.azurecontainerapps.io"
+  loan_api_base_url      = var.loan_api_custom_domain != "" ? "https://${var.loan_api_custom_domain}" : "https://${azurerm_container_app.loan_api.ingress[0].fqdn}"
 
   base_tags = merge(
     {
@@ -129,7 +131,7 @@ resource "azurerm_container_app" "loan_api" {
       }
       env {
         name  = "CORS_ALLOWED_ORIGINS"
-        value = "https://${local.web_app_name}.livelywave-2cc0564d.francecentral.azurecontainerapps.io"
+        value = local.web_base_url
       }
 
       startup_probe {
@@ -239,11 +241,11 @@ resource "azurerm_container_app" "web" {
       }
       env {
         name  = "LOAN_API_BASE_URL"
-        value = "https://${azurerm_container_app.loan_api.ingress[0].fqdn}"
+        value = local.loan_api_base_url
       }
       env {
         name  = "NEXT_PUBLIC_LOAN_API_URL"
-        value = "https://${azurerm_container_app.loan_api.ingress[0].fqdn}"
+        value = local.loan_api_base_url
       }
       # Server-side Auth0 web client (nextjs-auth0). Without the vault-backed
       # AUTH0_CLIENT_SECRET and AUTH0_SECRET the UI reports "Sign-in not configured".
@@ -268,7 +270,7 @@ resource "azurerm_container_app" "web" {
       }
       env {
         name  = "APP_BASE_URL"
-        value = "https://${local.web_app_name}.livelywave-2cc0564d.francecentral.azurecontainerapps.io"
+        value = local.web_base_url
       }
 
       startup_probe {
@@ -538,6 +540,14 @@ resource "azurerm_container_app" "notifications" {
       env {
         name  = "EMAIL_DELIVERY_MODE"
         value = var.email_delivery_mode
+      }
+      env {
+        name  = "RESEND_FROM_ADDRESS"
+        value = var.resend_from_address
+      }
+      env {
+        name  = "RESEND_AUTHORIZED_RECIPIENTS"
+        value = var.resend_authorized_recipients
       }
       env {
         name  = "PGHOST"

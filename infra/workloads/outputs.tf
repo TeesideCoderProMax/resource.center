@@ -20,7 +20,7 @@ output "loan_api_fqdn" {
 
 output "loan_api_url" {
   description = "Loan API HTTPS base URL."
-  value       = "https://${azurerm_container_app.loan_api.ingress[0].fqdn}"
+  value       = local.loan_api_base_url
 }
 
 output "web_app_name" {
@@ -35,7 +35,7 @@ output "web_app_fqdn" {
 
 output "web_app_url" {
   description = "Next.js Web Frontend HTTPS URL."
-  value       = "https://${azurerm_container_app.web.ingress[0].fqdn}"
+  value       = local.web_base_url
 }
 
 output "loan_migrations_job_name" {

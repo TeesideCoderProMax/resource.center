@@ -132,3 +132,27 @@ variable "alert_notification_email" {
   type        = string
   default     = "G6605870@live.tees.ac.uk"
 }
+
+variable "web_custom_domain" {
+  description = "Optional custom hostname for the Next.js web frontend (e.g. maistempo.me)."
+  type        = string
+  default     = ""
+}
+
+variable "loan_api_custom_domain" {
+  description = "Optional custom hostname for the Loan API (e.g. api.maistempo.me)."
+  type        = string
+  default     = ""
+}
+
+variable "resend_from_address" {
+  description = "Verified Resend sender address for live email delivery."
+  type        = string
+  default     = "Resource Center <noreply@maistempo.me>"
+}
+
+variable "resend_authorized_recipients" {
+  description = "Comma-separated authorized recipient emails for live Resend delivery, or '*' to allow all authenticated recipients in Production."
+  type        = string
+  default     = "*"
+}
