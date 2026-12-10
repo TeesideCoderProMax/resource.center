@@ -55,7 +55,7 @@ impl FakeStore {
                 name: "Test Laptop".into(),
                 category: "Laptop".into(),
                 description: "Test".into(),
-                loan_duration_days: 14,
+                loan_duration_days: 2,
                 total_units: units,
                 available_units: units,
                 image_url: None,
@@ -160,17 +160,64 @@ impl LoanTransactionPort for Data {
             })
         })
     }
-    fn available_unit(
+    fn available_unit_for_window(
         &mut self,
         model: String,
+        start_at: chrono::DateTime<Utc>,
+        due_at: chrono::DateTime<Utc>,
+        require_currently_available: bool,
     ) -> BoxFuture<'_, Result<Option<String>, ApplicationError>> {
         Box::pin(async move {
+            let reservations = &self.reservations;
             Ok(self.models.get(&model).and_then(|m| {
                 m.units
                     .iter()
-                    .find(|u| u.status == "AVAILABLE")
+                    .find(|u| {
+                        u.status != "MAINTENANCE"
+                            && (!require_currently_available || u.status == "AVAILABLE")
+                            && !reservations.values().any(|r| {
+                                r.unit_id == u.unit_id
+                                    && matches!(r.status.as_str(), "RESERVED" | "COLLECTED")
+                                    && crate::domain::windows_overlap(
+                                        r.start_at, r.due_at, start_at, due_at,
+                                    )
+                            })
+                    })
                     .map(|u| u.unit_id.clone())
             }))
+        })
+    }
+    fn count_available_units_for_window(
+        &mut self,
+        model: String,
+        start_at: chrono::DateTime<Utc>,
+        due_at: chrono::DateTime<Utc>,
+        require_currently_available: bool,
+    ) -> BoxFuture<'_, Result<(i32, i32), ApplicationError>> {
+        Box::pin(async move {
+            let reservations = &self.reservations;
+            let Some(m) = self.models.get(&model) else {
+                return Ok((0, 0));
+            };
+            let bookable: Vec<_> = m
+                .units
+                .iter()
+                .filter(|u| u.status != "MAINTENANCE")
+                .collect();
+            let available = bookable
+                .iter()
+                .filter(|u| {
+                    (!require_currently_available || u.status == "AVAILABLE")
+                        && !reservations.values().any(|r| {
+                            r.unit_id == u.unit_id
+                                && matches!(r.status.as_str(), "RESERVED" | "COLLECTED")
+                                && crate::domain::windows_overlap(
+                                    r.start_at, r.due_at, start_at, due_at,
+                                )
+                        })
+                })
+                .count() as i32;
+            Ok((available, bookable.len() as i32))
         })
     }
     fn lock_reservation(
@@ -190,12 +237,15 @@ impl LoanTransactionPort for Data {
     fn insert_reservation(
         &mut self,
         r: Reservation,
+        is_immediate: bool,
     ) -> BoxFuture<'_, Result<(), ApplicationError>> {
         Box::pin(async move {
-            if let Some(m) = self.models.get_mut(&r.model_id) {
-                m.available_units -= 1;
-                if let Some(u) = m.units.iter_mut().find(|u| u.unit_id == r.unit_id) {
-                    u.status = "RESERVED".into();
+            if is_immediate {
+                if let Some(m) = self.models.get_mut(&r.model_id) {
+                    m.available_units -= 1;
+                    if let Some(u) = m.units.iter_mut().find(|u| u.unit_id == r.unit_id) {
+                        u.status = "RESERVED".into();
+                    }
                 }
             }
             self.reservations.insert(r.reservation_id, r);
@@ -222,6 +272,9 @@ impl LoanTransactionPort for Data {
         Box::pin(async move {
             if let Some(m) = self.models.get_mut(&r.model_id) {
                 if let Some(u) = m.units.iter_mut().find(|u| u.unit_id == r.unit_id) {
+                    if u.status == "AVAILABLE" {
+                        m.available_units -= 1;
+                    }
                     u.status = "COLLECTED".into();
                 }
             }
@@ -503,14 +556,14 @@ async fn rules_due_dates_roles_ownership_duplicates_and_rollback() {
     let store = FakeStore::with_units(1);
     assert!(matches!(
         store
-            .subscribe_availability(student("wait"), "model".into())
+            .subscribe_availability(student("wait"), "model".into(), None, None)
             .await,
         Err(ApplicationError::Domain(
             DomainError::UnitsCurrentlyAvailable(_)
         ))
     ));
     let r = store
-        .reserve_device(student("owner"), "model".into(), 2, "corr".into())
+        .reserve_device(student("owner"), "model".into(), 2, None, "corr".into())
         .await
         .unwrap();
     assert_eq!((r.due_at - r.reserved_at).num_hours(), 48);
@@ -571,17 +624,17 @@ async fn rules_due_dates_roles_ownership_duplicates_and_rollback() {
         .await
         .is_err());
     let a = store
-        .subscribe_availability(student("wait1"), "model".into())
+        .subscribe_availability(student("wait1"), "model".into(), None, None)
         .await
         .unwrap();
     let b = store
-        .subscribe_availability(student("wait1"), "model".into())
+        .subscribe_availability(student("wait1"), "model".into(), None, None)
         .await
         .unwrap();
     assert_eq!(a.subscription_id, b.subscription_id);
     assert_eq!(a.created_at, b.created_at);
     store
-        .subscribe_availability(student("wait2"), "model".into())
+        .subscribe_availability(student("wait2"), "model".into(), None, None)
         .await
         .unwrap();
     store.data.lock().await.fail_outbox = true;
@@ -621,7 +674,13 @@ async fn fake_last_unit_has_one_winner() {
         let store = store.clone();
         tasks.push(tokio::spawn(async move {
             store
-                .reserve_device(student(&format!("s{i}")), "model".into(), 2, "c".into())
+                .reserve_device(
+                    student(&format!("s{i}")),
+                    "model".into(),
+                    2,
+                    None,
+                    "c".into(),
+                )
                 .await
         }));
     }
@@ -640,11 +699,11 @@ async fn fake_last_unit_has_one_winner() {
 async fn fake_allocates_distinct_units_and_restores_only_returned_unit() {
     let store = FakeStore::with_units(2);
     let first = store
-        .reserve_device(student("one"), "model".into(), 2, "c".into())
+        .reserve_device(student("one"), "model".into(), 2, None, "c".into())
         .await
         .unwrap();
     let second = store
-        .reserve_device(student("two"), "model".into(), 2, "c".into())
+        .reserve_device(student("two"), "model".into(), 2, None, "c".into())
         .await
         .unwrap();
     assert_ne!(first.unit_id, second.unit_id);
@@ -657,7 +716,7 @@ async fn fake_allocates_distinct_units_and_restores_only_returned_unit() {
         .await
         .unwrap();
     let third = store
-        .reserve_device(student("three"), "model".into(), 2, "c".into())
+        .reserve_device(student("three"), "model".into(), 2, None, "c".into())
         .await
         .unwrap();
     assert_eq!(first.unit_id, third.unit_id);
@@ -669,7 +728,7 @@ async fn selected_periods_set_due_dates_and_invalid_periods_leave_no_writes() {
     let store = FakeStore::with_units(3);
     for days in [0, -1, 15, i32::MAX] {
         assert!(store
-            .reserve_device(student("bad"), "model".into(), days, "invalid".into())
+            .reserve_device(student("bad"), "model".into(), days, None, "invalid".into())
             .await
             .is_err());
     }
@@ -679,9 +738,15 @@ async fn selected_periods_set_due_dates_and_invalid_periods_leave_no_writes() {
         assert!(data.reservations.is_empty());
         assert!(data.outbox.is_empty());
     }
-    for days in [1, 14] {
+    for days in [1, 2] {
         let receipt = store
-            .reserve_device(student("valid"), "model".into(), days, "period".into())
+            .reserve_device(
+                student("valid"),
+                "model".into(),
+                days,
+                None,
+                "period".into(),
+            )
             .await
             .unwrap();
         assert_eq!(
@@ -690,6 +755,86 @@ async fn selected_periods_set_due_dates_and_invalid_periods_leave_no_writes() {
         );
     }
     assert!(compute_due_at(store.now(), 4, 3).is_err());
+}
+
+#[tokio::test]
+async fn future_date_scheduling_checks_overlap_and_allows_waitlist() {
+    let store = FakeStore::with_units(1);
+    let future_date = (store.now().date_naive() + chrono::Duration::days(5))
+        .format("%Y-%m-%d")
+        .to_string();
+    let overlap_date = (store.now().date_naive() + chrono::Duration::days(6))
+        .format("%Y-%m-%d")
+        .to_string();
+    let next_date = (store.now().date_naive() + chrono::Duration::days(7))
+        .format("%Y-%m-%d")
+        .to_string();
+
+    let avail = store
+        .check_availability("model".into(), future_date.clone(), 2)
+        .await
+        .unwrap();
+    assert!(avail.available);
+    assert_eq!(avail.available_units, 1);
+
+    let r = store
+        .reserve_device(
+            student("s1"),
+            "model".into(),
+            2,
+            Some(future_date.clone()),
+            "fut-1".into(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(r.due_at - r.start_at, chrono::Duration::days(2));
+
+    // Overlapping window is unavailable
+    let overlap_avail = store
+        .check_availability("model".into(), overlap_date.clone(), 1)
+        .await
+        .unwrap();
+    assert!(!overlap_avail.available);
+    assert_eq!(overlap_avail.available_units, 0);
+
+    let err = store
+        .reserve_device(
+            student("s2"),
+            "model".into(),
+            1,
+            Some(overlap_date.clone()),
+            "fut-2".into(),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        err,
+        ApplicationError::Domain(DomainError::NoAvailableUnits(_))
+    ));
+
+    // Waitlist subscription succeeds for the booked future date even though today has stock
+    let sub = store
+        .subscribe_availability(student("s2"), "model".into(), Some(overlap_date), Some(1))
+        .await
+        .unwrap();
+    assert_eq!(sub.status, "ACTIVE");
+
+    // Back-to-back non-overlapping window succeeds
+    let next_avail = store
+        .check_availability("model".into(), next_date.clone(), 2)
+        .await
+        .unwrap();
+    assert!(next_avail.available);
+    store
+        .reserve_device(
+            student("s3"),
+            "model".into(),
+            2,
+            Some(next_date),
+            "fut-3".into(),
+        )
+        .await
+        .unwrap();
 }
 
 /// Fake verifier: bearer `subject:role` authenticates; `keys-down` simulates a JWKS outage.

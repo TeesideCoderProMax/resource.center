@@ -54,6 +54,7 @@ async fn postgres_tests_migrations_transactions_contention_and_recovery() {
                 student(&format!("s{i}")),
                 "model".into(),
                 2,
+                None,
                 "reserve".into(),
             )
             .await
@@ -85,16 +86,16 @@ async fn postgres_tests_migrations_transactions_contention_and_recovery() {
         .is_empty());
     assert_eq!(pg.list_reservations(staff()).await.unwrap().len(), 1);
     let a = pg
-        .subscribe_availability(student("wait1"), "model".into())
+        .subscribe_availability(student("wait1"), "model".into(), None, None)
         .await
         .unwrap();
     let b = pg
-        .subscribe_availability(student("wait1"), "model".into())
+        .subscribe_availability(student("wait1"), "model".into(), None, None)
         .await
         .unwrap();
     assert_eq!(a.subscription_id, b.subscription_id);
     assert_eq!(a.created_at, b.created_at);
-    pg.subscribe_availability(student("wait2"), "model".into())
+    pg.subscribe_availability(student("wait2"), "model".into(), None, None)
         .await
         .unwrap();
     let (client, _permit) = pg.connect_client().await.unwrap();
@@ -157,10 +158,10 @@ async fn postgres_tests_migrations_transactions_contention_and_recovery() {
     }
     // Re-subscription after a notification must survive a second return.
     let second = pg
-        .reserve_device(student("owner2"), "model".into(), 2, "second".into())
+        .reserve_device(student("owner2"), "model".into(), 2, None, "second".into())
         .await
         .unwrap();
-    pg.subscribe_availability(student("wait1"), "model".into())
+    pg.subscribe_availability(student("wait1"), "model".into(), None, None)
         .await
         .unwrap();
     pg.record_collection(staff(), second.reservation_id, "second".into())
@@ -257,6 +258,7 @@ async fn postgres_tests_seed_preserves_live_inventory_and_reservations() {
             student("seed-user"),
             "dell-latitude-7440".into(),
             2,
+            None,
             "seed-rerun".into(),
         )
         .await
@@ -335,7 +337,7 @@ async fn postgres_tests_campus_catalogue_and_selected_periods() {
     pg.run_migrations(true).await.unwrap();
     let items = pg.list_catalogue().await.unwrap();
     assert_eq!(items.len(), 36);
-    assert!(items.iter().all(|i| i.loan_duration_days == 14
+    assert!(items.iter().all(|i| i.loan_duration_days == 2
         && i.image_url.is_some()
         && i.image_alt.is_some()
         && (3..=6).contains(&i.specifications.len())));
@@ -353,12 +355,13 @@ async fn postgres_tests_campus_catalogue_and_selected_periods() {
             .get::<_, i64>(0),
         0
     );
-    for days in [0, -1, 15] {
+    for days in [0, -1, 3] {
         assert!(pg
             .reserve_device(
                 student("bad"),
                 "dell-latitude-7440".into(),
                 days,
+                None,
                 "bad".into()
             )
             .await
@@ -374,9 +377,15 @@ async fn postgres_tests_campus_catalogue_and_selected_periods() {
             .get::<_, i64>(0),
         0
     );
-    for (model, days) in [("dell-latitude-7440", 1), ("macbook-air-m3", 14)] {
+    for (model, days) in [("dell-latitude-7440", 1), ("macbook-air-m3", 2)] {
         let r = pg
-            .reserve_device(student("borrower"), model.into(), days, "valid".into())
+            .reserve_device(
+                student("borrower"),
+                model.into(),
+                days,
+                None,
+                "valid".into(),
+            )
             .await
             .unwrap();
         assert_eq!(
@@ -597,7 +606,7 @@ async fn postgres_tests_staff_inventory_crud_and_maintenance() {
     assert_eq!(created.available_units, 0);
     let unit_id = created.units[0].unit_id.clone();
 
-    pg.subscribe_availability(student("wait-pg"), "pg-test-cam".into())
+    pg.subscribe_availability(student("wait-pg"), "pg-test-cam".into(), None, None)
         .await
         .unwrap();
     let updated = pg

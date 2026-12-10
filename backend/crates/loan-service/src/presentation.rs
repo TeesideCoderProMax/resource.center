@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use axum::response::IntoResponse;
 use axum::routing::{delete, get, patch, post};
@@ -45,15 +45,28 @@ pub struct ApiErrorResponse {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct AvailabilityQuery {
+    pub start_date: String,
+    pub days: i32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CreateReservationRequest {
     pub model_id: String,
     pub loan_duration_days: i32,
+    #[serde(default)]
+    pub start_date: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateSubscriptionRequest {
     pub model_id: String,
+    #[serde(default)]
+    pub start_date: Option<String>,
+    #[serde(default)]
+    pub loan_duration_days: Option<i32>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -70,6 +83,10 @@ pub fn build_router(state: AppState, allowed_origins: &[String]) -> Router {
         .route("/health/live", get(health_live))
         .route("/health/ready", get(health_ready))
         .route("/api/v1/catalogue", get(list_catalogue))
+        .route(
+            "/api/v1/catalogue/{id}/availability",
+            get(check_availability),
+        )
         .route(
             "/api/v1/reservations",
             post(create_reservation).get(list_reservations),
@@ -241,6 +258,37 @@ async fn list_catalogue(State(state): State<AppState>, headers: HeaderMap) -> im
     }
 }
 
+async fn check_availability(
+    State(state): State<AppState>,
+    Path(model_id): Path<String>,
+    Query(query): Query<AvailabilityQuery>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    let correlation_id = extract_correlation_id(&headers);
+    match state
+        .repo
+        .check_availability(model_id, query.start_date, query.days)
+        .await
+    {
+        Ok(avail) => with_correlation_header(
+            StatusCode::OK,
+            &correlation_id,
+            serde_json::json!({
+                "modelId": avail.model_id,
+                "startDate": avail.start_date,
+                "endDate": avail.end_date,
+                "loanDurationDays": avail.loan_duration_days,
+                "available": avail.available,
+                "availableUnits": avail.available_units,
+                "totalBookableUnits": avail.total_bookable_units,
+                "correlationId": correlation_id,
+            }),
+        )
+        .into_response(),
+        Err(err) => map_app_error(err, &correlation_id).into_response(),
+    }
+}
+
 async fn list_reservations(State(state): State<AppState>, headers: HeaderMap) -> impl IntoResponse {
     let correlation_id = extract_correlation_id(&headers);
     let actor = match authenticate_request(state.auth.as_ref(), &headers).await {
@@ -285,6 +333,7 @@ async fn create_reservation(
             actor,
             payload.model_id,
             payload.loan_duration_days,
+            payload.start_date,
             correlation_id.clone(),
         )
         .await
@@ -318,7 +367,12 @@ async fn create_subscription(
 
     match state
         .repo
-        .subscribe_availability(actor, payload.model_id)
+        .subscribe_availability(
+            actor,
+            payload.model_id,
+            payload.start_date,
+            payload.loan_duration_days,
+        )
         .await
     {
         Ok(receipt) => {
@@ -1026,7 +1080,7 @@ mod contract_tests {
             "name": "Sony FX3 Cinema Kit",
             "category": "Camera",
             "description": "Full-frame cinema camera.",
-            "loanDurationDays": 7,
+            "loanDurationDays": 2,
             "imageUrl": "data:image/webp;base64,UklGRh4AAABXRUJQVlA4",
             "imageAlt": "Sony FX3 Cinema Kit",
             "specifications": [{"label": "Sensor", "value": "Full-frame"}],
@@ -1053,7 +1107,7 @@ mod contract_tests {
                 "name": "Bad",
                 "category": "Camera",
                 "description": "Missing image",
-                "loanDurationDays": 7,
+                "loanDurationDays": 2,
                 "imageUrl": "",
                 "imageAlt": "Bad",
                 "specifications": [{"label": "A", "value": "B"}],
@@ -1178,7 +1232,7 @@ mod contract_tests {
                 "name": "Temp Mic",
                 "category": "Audio",
                 "description": "Disposable test mic.",
-                "loanDurationDays": 3,
+                "loanDurationDays": 2,
                 "imageUrl": "/catalogue/blue-yeti.webp",
                 "imageAlt": "Temp Mic",
                 "specifications": [{"label": "Type", "value": "USB"}],

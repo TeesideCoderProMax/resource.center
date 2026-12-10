@@ -1,12 +1,25 @@
 use std::collections::HashSet;
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use uuid::Uuid;
 
-pub const MAX_LOAN_DURATION_DAYS: i32 = 14;
+pub const MAX_LOAN_DURATION_DAYS: i32 = 2;
+pub const MAX_SCHEDULE_AHEAD_DAYS: i64 = 90;
 pub const MAX_IMAGE_DATA_BYTES: usize = 700_000;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowAvailability {
+    pub model_id: String,
+    pub start_date: String,
+    pub end_date: String,
+    pub loan_duration_days: i32,
+    pub available: bool,
+    pub available_units: i32,
+    pub total_bookable_units: i32,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -250,7 +263,7 @@ pub fn validate_create_model_input(
     )?;
     if !(1..=MAX_LOAN_DURATION_DAYS).contains(&input.loan_duration_days) {
         return Err(DomainError::InvalidInput(
-            "loanDurationDays must be a whole number between 1 and 14",
+            "loanDurationDays must be a whole number between 1 and 2",
         ));
     }
     let image_url = validate_image_url(&input.image_url)?;
@@ -317,10 +330,56 @@ pub fn compute_due_at(
 ) -> Result<DateTime<Utc>, DomainError> {
     if !(1..=MAX_LOAN_DURATION_DAYS).contains(&maximum) || !(1..=maximum).contains(&days) {
         return Err(DomainError::InvalidInput(
-            "loanDurationDays must be a whole number from 1 to the model maximum (at most 14)",
+            "loanDurationDays must be a whole number from 1 to the model maximum (at most 2)",
         ));
     }
     Ok(reserved_at + Duration::days(i64::from(days)))
+}
+
+/// Resolves an immediate or future-dated loan window `(start_at, due_at, is_immediate)`.
+pub fn resolve_loan_window(
+    now: DateTime<Utc>,
+    start_date: Option<&str>,
+    days: i32,
+    maximum: i32,
+) -> Result<(DateTime<Utc>, DateTime<Utc>, bool), DomainError> {
+    if !(1..=MAX_LOAN_DURATION_DAYS).contains(&maximum) || !(1..=maximum).contains(&days) {
+        return Err(DomainError::InvalidInput(
+            "loanDurationDays must be a whole number from 1 to the model maximum (at most 2)",
+        ));
+    }
+    let Some(raw) = start_date.map(str::trim).filter(|s| !s.is_empty()) else {
+        let due_at = compute_due_at(now, days, maximum)?;
+        return Ok((now, due_at, true));
+    };
+    let date = NaiveDate::parse_from_str(raw, "%Y-%m-%d")
+        .map_err(|_| DomainError::InvalidInput("startDate must be YYYY-MM-DD"))?;
+    let today = now.date_naive();
+    if date < today {
+        return Err(DomainError::InvalidInput("startDate cannot be in the past"));
+    }
+    if (date - today).num_days() > MAX_SCHEDULE_AHEAD_DAYS {
+        return Err(DomainError::InvalidInput(
+            "startDate cannot be more than 90 days ahead",
+        ));
+    }
+    if date == today {
+        return Ok((now, now + Duration::days(i64::from(days)), true));
+    }
+    let start_at = date.and_hms_opt(0, 0, 0).expect("valid midnight").and_utc();
+    let due_at = start_at + Duration::days(i64::from(days));
+    Ok((start_at, due_at, false))
+}
+
+/// Half-open interval overlap check: `[a_start, a_end)` overlaps `[b_start, b_end)`.
+#[cfg(test)]
+pub fn windows_overlap(
+    a_start: DateTime<Utc>,
+    a_end: DateTime<Utc>,
+    b_start: DateTime<Utc>,
+    b_end: DateTime<Utc>,
+) -> bool {
+    a_start < b_end && a_end > b_start
 }
 
 /// Validates that an actor is authorized to reserve a device or subscribe to alerts.
@@ -360,8 +419,34 @@ mod tests {
         let now = DateTime::parse_from_rfc3339("2026-10-31T10:00:00Z")
             .unwrap()
             .with_timezone(&Utc);
-        let due = compute_due_at(now, 2, 14).unwrap();
+        let due = compute_due_at(now, 2, 2).unwrap();
         assert_eq!(due.to_rfc3339(), "2026-11-02T10:00:00+00:00");
+    }
+
+    #[test]
+    fn resolve_loan_window_validates_future_dates_and_overlap() {
+        let now = DateTime::parse_from_rfc3339("2026-12-10T10:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        let (s_now, d_now, imm) = resolve_loan_window(now, None, 2, 2).unwrap();
+        assert!(imm);
+        assert_eq!(s_now, now);
+        assert_eq!(d_now, now + Duration::days(2));
+
+        let (s_fut, d_fut, imm_fut) = resolve_loan_window(now, Some("2026-12-15"), 2, 2).unwrap();
+        assert!(!imm_fut);
+        assert_eq!(s_fut.to_rfc3339(), "2026-12-15T00:00:00+00:00");
+        assert_eq!(d_fut.to_rfc3339(), "2026-12-17T00:00:00+00:00");
+
+        let (s_next, d_next, _) = resolve_loan_window(now, Some("2026-12-17"), 2, 2).unwrap();
+        assert!(!windows_overlap(s_fut, d_fut, s_next, d_next));
+
+        let (s_mid, d_mid, _) = resolve_loan_window(now, Some("2026-12-16"), 1, 2).unwrap();
+        assert!(windows_overlap(s_fut, d_fut, s_mid, d_mid));
+
+        assert!(resolve_loan_window(now, Some("2026-12-09"), 1, 2).is_err());
+        assert!(resolve_loan_window(now, Some("2027-06-01"), 1, 2).is_err());
+        assert!(resolve_loan_window(now, Some("2026-12-15"), 3, 2).is_err());
     }
 
     #[test]
@@ -415,7 +500,7 @@ mod tests {
             name: "Sony FX3".into(),
             category: "Camera".into(),
             description: "Cinema camera".into(),
-            loan_duration_days: 7,
+            loan_duration_days: 2,
             image_url: "data:image/webp;base64,UklGRg==".into(),
             image_alt: "Sony FX3".into(),
             specifications: vec![DeviceSpecification {
@@ -474,6 +559,7 @@ pub struct Reservation {
     pub student_email: String,
     pub status: String,
     pub reserved_at: DateTime<Utc>,
+    pub start_at: DateTime<Utc>,
     pub due_at: DateTime<Utc>,
     pub collected_at: Option<DateTime<Utc>>,
     pub returned_at: Option<DateTime<Utc>>,

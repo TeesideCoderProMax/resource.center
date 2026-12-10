@@ -10,7 +10,7 @@ BEGIN
     new_models AS (
         INSERT INTO loan.device_models (id, name, category, description, loan_duration_days,
             total_units, available_units, image_url, image_alt, specifications, updated_at)
-        SELECT m.id, m.name, m.category, m.description, 14,
+        SELECT m.id, m.name, m.category, m.description, 2,
             (SELECT count(*) FROM campus_seed_units u WHERE u.model_id = m.id),
             (SELECT count(*) FROM campus_seed_units u WHERE u.model_id = m.id AND u.status = 'AVAILABLE'),
             m.image_url, m.image_alt, m.specifications, NOW()

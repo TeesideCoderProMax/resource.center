@@ -23,7 +23,7 @@ def render(items):
     unit_ids = [u['unitId'] for i in items for u in i['units']]
     assert len(set(unit_ids)) == len(unit_ids)
     for item in items:
-        assert item['loanDurationDays'] == 14
+        assert item['loanDurationDays'] == 2
         assert 3 <= len(item['specifications']) <= 6
         assert all(s['label'] and s['value'] for s in item['specifications'])
         assert item['imageUrl'] == f"/catalogue/{item['id']}.webp"
@@ -50,7 +50,7 @@ BEGIN
     new_models AS (
         INSERT INTO loan.device_models (id, name, category, description, loan_duration_days,
             total_units, available_units, image_url, image_alt, specifications, updated_at)
-        SELECT m.id, m.name, m.category, m.description, 14,
+        SELECT m.id, m.name, m.category, m.description, 2,
             (SELECT count(*) FROM campus_seed_units u WHERE u.model_id = m.id),
             (SELECT count(*) FROM campus_seed_units u WHERE u.model_id = m.id AND u.status = 'AVAILABLE'),
             m.image_url, m.image_alt, m.specifications, NOW()

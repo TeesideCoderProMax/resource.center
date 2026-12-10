@@ -4,7 +4,7 @@
     "name": "Dell Latitude 7440",
     "category": "Laptop",
     "description": "14-inch business laptop with 16 GB RAM, a 512 GB SSD, and Thunderbolt 4 for USB-C docking.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/dell-latitude-7440.webp",
     "imageAlt": "Dell Latitude 7440 loan equipment",
     "specifications": [
@@ -47,7 +47,7 @@
     "name": "Apple MacBook Air 13-inch (M3)",
     "category": "Laptop",
     "description": "Light 13.6-inch macOS laptop with an Apple M3 chip, 16 GB memory, and a 512 GB SSD for study and media work.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/macbook-air-m3.webp",
     "imageAlt": "Apple MacBook Air 13-inch (M3) loan equipment",
     "specifications": [
@@ -85,7 +85,7 @@
     "name": "Lenovo ThinkPad T14 Gen 4",
     "category": "Laptop",
     "description": "14-inch Windows laptop with an Intel Core i5, 16 GB RAM, and a 512 GB SSD for coding and coursework.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/thinkpad-t14.webp",
     "imageAlt": "Lenovo ThinkPad T14 Gen 4 loan equipment",
     "specifications": [
@@ -133,7 +133,7 @@
     "name": "HP ProBook 450 G10",
     "category": "Laptop",
     "description": "15.6-inch Windows laptop with an Intel Core i5, 16 GB RAM, and a 512 GB SSD for office and data tasks.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/hp-probook-450.webp",
     "imageAlt": "HP ProBook 450 G10 loan equipment",
     "specifications": [
@@ -181,7 +181,7 @@
     "name": "Microsoft Surface Laptop 5",
     "category": "Laptop",
     "description": "13.5-inch touchscreen laptop with an Intel Core i5, 8 GB RAM, and a 256 GB SSD for notes and coursework.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/surface-laptop-5.webp",
     "imageAlt": "Microsoft Surface Laptop 5 loan equipment",
     "specifications": [
@@ -229,7 +229,7 @@
     "name": "iPad Air 11-inch (M2) + Apple Pencil Pro",
     "category": "Tablet",
     "description": "11-inch iPad Air with an M2 chip, 128 GB storage, and Apple Pencil Pro for sketching and handwritten notes.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/ipad-air-m2.webp",
     "imageAlt": "iPad Air 11-inch (M2) + Apple Pencil Pro loan equipment",
     "specifications": [
@@ -267,7 +267,7 @@
     "name": "Samsung Galaxy Tab S9",
     "category": "Tablet",
     "description": "11-inch Android tablet with 128 GB storage and an S Pen for reading, annotation, and design work.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/samsung-tab-s9.webp",
     "imageAlt": "Samsung Galaxy Tab S9 loan equipment",
     "specifications": [
@@ -315,7 +315,7 @@
     "name": "Microsoft Surface Pro 9",
     "category": "Tablet",
     "description": "13-inch Windows tablet with an Intel Core i5, 8 GB RAM, and a 256 GB SSD. Includes a keyboard cover for typing.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/surface-pro-9.webp",
     "imageAlt": "Microsoft Surface Pro 9 loan equipment",
     "specifications": [
@@ -363,7 +363,7 @@
     "name": "Sony Alpha a6400 Kit",
     "category": "Camera",
     "description": "24.2 MP mirrorless camera with a 16–50 mm zoom lens, 4K video, and a 64 GB SD card for photo and film projects.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/sony-alpha-a6400.webp",
     "imageAlt": "Sony Alpha a6400 Kit loan equipment",
     "specifications": [
@@ -397,7 +397,7 @@
     "name": "Canon EOS R50 Kit",
     "category": "Camera",
     "description": "24.2 MP mirrorless camera with an RF-S 18–45 mm lens and 4K video for student film and photography.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/canon-eos-r50.webp",
     "imageAlt": "Canon EOS R50 Kit loan equipment",
     "specifications": [
@@ -436,7 +436,7 @@
     "name": "Nikon Z50 Kit",
     "category": "Camera",
     "description": "20.9 MP mirrorless camera with a DX 16–50 mm lens, 4K video, and a 64 GB SD card for field photography.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/nikon-z50.webp",
     "imageAlt": "Nikon Z50 Kit loan equipment",
     "specifications": [
@@ -475,7 +475,7 @@
     "name": "GoPro HERO12 Black",
     "category": "Camera",
     "description": "Compact action camera with 5.3K video and HyperSmooth 6.0 stabilization for sport and outdoor filming.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/gopro-hero12.webp",
     "imageAlt": "GoPro HERO12 Black loan equipment",
     "specifications": [
@@ -514,7 +514,7 @@
     "name": "DJI Osmo Pocket 3",
     "category": "Camera",
     "description": "Pocket camera with a 1-inch sensor and a three-axis gimbal for steady interviews and campus video.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/dji-osmo-pocket-3.webp",
     "imageAlt": "DJI Osmo Pocket 3 loan equipment",
     "specifications": [
@@ -553,7 +553,7 @@
     "name": "Manfrotto Befree Advanced Tripod",
     "category": "Camera accessory",
     "description": "Aluminium travel tripod with a ball head and a 1/4-inch camera screw for stable photo and video work.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/manfrotto-befree.webp",
     "imageAlt": "Manfrotto Befree Advanced Tripod loan equipment",
     "specifications": [
@@ -596,7 +596,7 @@
     "name": "Zoom H5 Recorder",
     "category": "Audio",
     "description": "Portable audio recorder with an XY microphone capsule and two XLR/TRS inputs for interviews and location sound.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/zoom-h5.webp",
     "imageAlt": "Zoom H5 Recorder loan equipment",
     "specifications": [
@@ -635,7 +635,7 @@
     "name": "Rode Wireless GO II",
     "category": "Audio",
     "description": "Two-person wireless microphone kit with two transmitters and one receiver for interviews and video projects.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/rode-wireless-go-ii.webp",
     "imageAlt": "Rode Wireless GO II loan equipment",
     "specifications": [
@@ -674,7 +674,7 @@
     "name": "Shure SM58 Microphone Kit",
     "category": "Audio",
     "description": "Dynamic cardioid vocal microphone with an XLR cable and a desk stand for speech, singing, and recording.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/shure-sm58.webp",
     "imageAlt": "Shure SM58 Microphone Kit loan equipment",
     "specifications": [
@@ -713,7 +713,7 @@
     "name": "Blue Yeti USB Microphone",
     "category": "Audio",
     "description": "USB condenser microphone with four pickup patterns and a headphone output for podcasts and online talks.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/blue-yeti.webp",
     "imageAlt": "Blue Yeti USB Microphone loan equipment",
     "specifications": [
@@ -752,7 +752,7 @@
     "name": "Focusrite Scarlett 2i2 (3rd Gen)",
     "category": "Audio",
     "description": "Two-input USB audio interface with microphone preamps and 48 V phantom power for music and voice recording.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/scarlett-2i2.webp",
     "imageAlt": "Focusrite Scarlett 2i2 (3rd Gen) loan equipment",
     "specifications": [
@@ -791,7 +791,7 @@
     "name": "Audio-Technica ATH-M50x Headphones",
     "category": "Audio",
     "description": "Closed-back studio headphones with 45 mm drivers and a wired connection for editing and recording.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/ath-m50x.webp",
     "imageAlt": "Audio-Technica ATH-M50x Headphones loan equipment",
     "specifications": [
@@ -830,7 +830,7 @@
     "name": "Epson EB-FH52 Projector",
     "category": "Presentation",
     "description": "Full HD 3LCD projector rated at 4,000 lumens for classroom talks and group presentations.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/epson-eb-fh52.webp",
     "imageAlt": "Epson EB-FH52 Projector loan equipment",
     "specifications": [
@@ -873,7 +873,7 @@
     "name": "Logitech Spotlight Remote",
     "category": "Presentation",
     "description": "Wireless presentation remote with a digital pointer and USB receiver for lectures and assessed talks.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/logitech-spotlight.webp",
     "imageAlt": "Logitech Spotlight Remote loan equipment",
     "specifications": [
@@ -912,7 +912,7 @@
     "name": "Logitech C920 Webcam",
     "category": "Presentation",
     "description": "Full HD USB webcam with autofocus and stereo microphones for video calls and recorded presentations.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/logitech-c920.webp",
     "imageAlt": "Logitech C920 Webcam loan equipment",
     "specifications": [
@@ -955,7 +955,7 @@
     "name": "IPEVO V4K Document Camera",
     "category": "Presentation",
     "description": "8 MP USB document camera with an adjustable arm for showing books, handwritten notes, and small objects.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/ipevo-v4k.webp",
     "imageAlt": "IPEVO V4K Document Camera loan equipment",
     "specifications": [
@@ -998,7 +998,7 @@
     "name": "Dell WD19S USB-C Dock",
     "category": "Accessory",
     "description": "USB-C desk dock with DisplayPort, HDMI, Ethernet, and USB ports. Includes a 180 W power adapter.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/dell-wd19s.webp",
     "imageAlt": "Dell WD19S USB-C Dock loan equipment",
     "specifications": [
@@ -1046,7 +1046,7 @@
     "name": "Dell P2422H Monitor",
     "category": "Accessory",
     "description": "23.8-inch Full HD IPS monitor with an adjustable stand for a second-screen study setup.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/dell-p2422h.webp",
     "imageAlt": "Dell P2422H Monitor loan equipment",
     "specifications": [
@@ -1094,7 +1094,7 @@
     "name": "Logitech MK270 Keyboard and Mouse",
     "category": "Accessory",
     "description": "Full-size wireless keyboard and mouse with one USB receiver for shared study desks.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/logitech-mk270.webp",
     "imageAlt": "Logitech MK270 Keyboard and Mouse loan equipment",
     "specifications": [
@@ -1138,7 +1138,7 @@
     "name": "Wacom Intuos M Drawing Tablet",
     "category": "Accessory",
     "description": "Medium pen tablet with an active area of 216 × 135 mm and a battery-free pen for drawing and photo editing.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/wacom-intuos-m.webp",
     "imageAlt": "Wacom Intuos M Drawing Tablet loan equipment",
     "specifications": [
@@ -1186,7 +1186,7 @@
     "name": "Samsung T7 Portable SSD 1 TB",
     "category": "Accessory",
     "description": "1 TB portable SSD with USB 3.2 Gen 2 for moving project files and video footage between computers.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/samsung-t7.webp",
     "imageAlt": "Samsung T7 Portable SSD 1 TB loan equipment",
     "specifications": [
@@ -1234,7 +1234,7 @@
     "name": "Anker 555 USB-C Hub",
     "category": "Accessory",
     "description": "Eight-port USB-C hub with HDMI, Ethernet, card readers, and power pass-through for compatible laptops.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/anker-555.webp",
     "imageAlt": "Anker 555 USB-C Hub loan equipment",
     "specifications": [
@@ -1286,7 +1286,7 @@
     "name": "Arduino Uno Rev3 Starter Kit",
     "category": "Lab equipment",
     "description": "Arduino Uno Rev3 kit with a breadboard, LEDs, sensors, and jumper wires for entry-level electronics projects.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/arduino-uno-kit.webp",
     "imageAlt": "Arduino Uno Rev3 Starter Kit loan equipment",
     "specifications": [
@@ -1325,7 +1325,7 @@
     "name": "Raspberry Pi 5 8 GB Kit",
     "category": "Lab equipment",
     "description": "8 GB Raspberry Pi 5 kit with active cooling and a 64 GB microSD card for Linux and computing projects.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/raspberry-pi-5.webp",
     "imageAlt": "Raspberry Pi 5 8 GB Kit loan equipment",
     "specifications": [
@@ -1364,7 +1364,7 @@
     "name": "BBC micro:bit V2 Kit",
     "category": "Lab equipment",
     "description": "Pocket coding board with a 5 × 5 LED display, microphone, and speaker for interactive computing lessons.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/microbit-v2.webp",
     "imageAlt": "BBC micro:bit V2 Kit loan equipment",
     "specifications": [
@@ -1403,7 +1403,7 @@
     "name": "Texas Instruments TI-84 Plus CE",
     "category": "Lab equipment",
     "description": "Colour graphing calculator for algebra, statistics, and graph work. Includes a USB charging cable.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/ti-84-plus-ce.webp",
     "imageAlt": "Texas Instruments TI-84 Plus CE loan equipment",
     "specifications": [
@@ -1442,7 +1442,7 @@
     "name": "Fluke 115 Digital Multimeter",
     "category": "Lab equipment",
     "description": "True-RMS digital multimeter for supervised electronics work, with voltage, resistance, and continuity measurement.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/fluke-115.webp",
     "imageAlt": "Fluke 115 Digital Multimeter loan equipment",
     "specifications": [
@@ -1481,7 +1481,7 @@
     "name": "Celestron Handheld Digital Microscope Pro",
     "category": "Lab equipment",
     "description": "USB handheld digital microscope with a 5 MP sensor and an adjustable stand for viewing small samples.",
-    "loanDurationDays": 14,
+    "loanDurationDays": 2,
     "imageUrl": "/catalogue/celestron-microscope.webp",
     "imageAlt": "Celestron Handheld Digital Microscope Pro loan equipment",
     "specifications": [

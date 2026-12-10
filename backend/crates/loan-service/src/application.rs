@@ -11,11 +11,11 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::domain::{
-    compute_due_at, deterministic_event_id, ensure_can_reserve, ensure_can_subscribe, ensure_staff,
-    ensure_student_or_staff, validate_create_model_input, validate_new_unit_input,
-    validate_unit_status_target, AuthenticatedActor, CreateDeviceModelInput, DeviceModelSummary,
-    DeviceUnitSummary, DomainError, LockedModel, NewDeviceUnitInput, Reservation, Role,
-    StaffInventoryModel,
+    deterministic_event_id, ensure_can_reserve, ensure_can_subscribe, ensure_staff,
+    ensure_student_or_staff, resolve_loan_window, validate_create_model_input,
+    validate_new_unit_input, validate_unit_status_target, AuthenticatedActor,
+    CreateDeviceModelInput, DeviceModelSummary, DeviceUnitSummary, DomainError, LockedModel,
+    NewDeviceUnitInput, Reservation, Role, StaffInventoryModel, WindowAvailability,
 };
 
 #[derive(Debug, Error)]
@@ -38,6 +38,7 @@ pub struct ReservationReceipt {
     pub unit_id: String,
     pub status: String,
     pub reserved_at: DateTime<Utc>,
+    pub start_at: DateTime<Utc>,
     pub due_at: DateTime<Utc>,
     pub correlation_id: String,
 }
@@ -126,6 +127,12 @@ pub trait AccessTokenVerifierPort: Send + Sync {
 pub trait LoanRepositoryPort: Send + Sync {
     fn check_readiness(&self) -> BoxFuture<'_, Result<(), ApplicationError>>;
     fn list_catalogue(&self) -> BoxFuture<'_, Result<Vec<DeviceModelSummary>, ApplicationError>>;
+    fn check_availability(
+        &self,
+        model_id: String,
+        start_date: String,
+        days: i32,
+    ) -> BoxFuture<'_, Result<WindowAvailability, ApplicationError>>;
     fn list_reservations(
         &self,
         actor: AuthenticatedActor,
@@ -135,12 +142,15 @@ pub trait LoanRepositoryPort: Send + Sync {
         actor: AuthenticatedActor,
         model_id: String,
         loan_duration_days: i32,
+        start_date: Option<String>,
         correlation_id: String,
     ) -> BoxFuture<'_, Result<ReservationReceipt, ApplicationError>>;
     fn subscribe_availability(
         &self,
         actor: AuthenticatedActor,
         model_id: String,
+        start_date: Option<String>,
+        loan_duration_days: Option<i32>,
     ) -> BoxFuture<'_, Result<SubscriptionReceipt, ApplicationError>>;
     fn record_collection(
         &self,
@@ -420,10 +430,20 @@ pub trait LoanStorePort: Send + Sync {
 /// lock_reservation must lock its immutable model first, then reload the reservation.
 pub trait LoanTransactionPort: Send {
     fn lock_model(&mut self, id: String) -> BoxFuture<'_, Result<LockedModel, ApplicationError>>;
-    fn available_unit(
+    fn available_unit_for_window(
         &mut self,
         model: String,
+        start_at: DateTime<Utc>,
+        due_at: DateTime<Utc>,
+        require_currently_available: bool,
     ) -> BoxFuture<'_, Result<Option<String>, ApplicationError>>;
+    fn count_available_units_for_window(
+        &mut self,
+        model: String,
+        start_at: DateTime<Utc>,
+        due_at: DateTime<Utc>,
+        require_currently_available: bool,
+    ) -> BoxFuture<'_, Result<(i32, i32), ApplicationError>>;
     fn lock_reservation(
         &mut self,
         id: Uuid,
@@ -431,6 +451,7 @@ pub trait LoanTransactionPort: Send {
     fn insert_reservation(
         &mut self,
         reservation: Reservation,
+        is_immediate: bool,
     ) -> BoxFuture<'_, Result<(), ApplicationError>>;
     fn upsert_subscription(
         &mut self,
@@ -513,11 +534,54 @@ impl<S: LoanStorePort> LoanRepositoryPort for S {
             self.reservations(subject).await
         })
     }
+    fn check_availability(
+        &self,
+        model_id: String,
+        start_date: String,
+        days: i32,
+    ) -> BoxFuture<'_, Result<WindowAvailability, ApplicationError>> {
+        Box::pin(async move {
+            if model_id.trim().is_empty() {
+                return Err(DomainError::InvalidInput("modelId is required").into());
+            }
+            let now = self.now();
+            self.transact(Box::new(move |tx| {
+                Box::pin(async move {
+                    let model = tx.lock_model(model_id.clone()).await?;
+                    let (start_at, due_at, is_immediate) = resolve_loan_window(
+                        now,
+                        Some(&start_date),
+                        days,
+                        model.loan_duration_days,
+                    )?;
+                    let (available_units, total_bookable_units) = tx
+                        .count_available_units_for_window(
+                            model_id.clone(),
+                            start_at,
+                            due_at,
+                            is_immediate,
+                        )
+                        .await?;
+                    Ok(WindowAvailability {
+                        model_id,
+                        start_date: start_at.date_naive().format("%Y-%m-%d").to_string(),
+                        end_date: due_at.date_naive().format("%Y-%m-%d").to_string(),
+                        loan_duration_days: days,
+                        available: available_units > 0,
+                        available_units,
+                        total_bookable_units,
+                    })
+                })
+            }))
+            .await
+        })
+    }
     fn reserve_device(
         &self,
         actor: AuthenticatedActor,
         model_id: String,
         loan_duration_days: i32,
+        start_date: Option<String>,
         correlation_id: String,
     ) -> BoxFuture<'_, Result<ReservationReceipt, ApplicationError>> {
         Box::pin(async move {
@@ -527,25 +591,36 @@ impl<S: LoanStorePort> LoanRepositoryPort for S {
             self.transact(Box::new(move |tx| {
                 Box::pin(async move {
                     let model = tx.lock_model(model_id.clone()).await?;
-                    let due_at = compute_due_at(now, loan_duration_days, model.loan_duration_days)?;
-                    ensure_can_reserve(&model)?;
+                    let (start_at, due_at, is_immediate) = resolve_loan_window(
+                        now,
+                        start_date.as_deref(),
+                        loan_duration_days,
+                        model.loan_duration_days,
+                    )?;
+                    if is_immediate {
+                        ensure_can_reserve(&model)?;
+                    }
                     let unit_id = tx
-                        .available_unit(model_id.clone())
+                        .available_unit_for_window(model_id.clone(), start_at, due_at, is_immediate)
                         .await?
                         .ok_or_else(|| DomainError::NoAvailableUnits(model_id.clone()))?;
-                    tx.insert_reservation(Reservation {
-                        reservation_id: id,
-                        model_id: model_id.clone(),
-                        unit_id: unit_id.clone(),
-                        student_sub: actor.subject,
-                        student_email: actor.email,
-                        status: "RESERVED".into(),
-                        reserved_at: now,
-                        due_at,
-                        collected_at: None,
-                        returned_at: None,
-                        correlation_id: correlation_id.clone(),
-                    })
+                    tx.insert_reservation(
+                        Reservation {
+                            reservation_id: id,
+                            model_id: model_id.clone(),
+                            unit_id: unit_id.clone(),
+                            student_sub: actor.subject,
+                            student_email: actor.email,
+                            status: "RESERVED".into(),
+                            reserved_at: now,
+                            start_at,
+                            due_at,
+                            collected_at: None,
+                            returned_at: None,
+                            correlation_id: correlation_id.clone(),
+                        },
+                        is_immediate,
+                    )
                     .await?;
                     Ok(ReservationReceipt {
                         reservation_id: id,
@@ -553,6 +628,7 @@ impl<S: LoanStorePort> LoanRepositoryPort for S {
                         unit_id,
                         status: "RESERVED".into(),
                         reserved_at: now,
+                        start_at,
                         due_at,
                         correlation_id,
                     })
@@ -565,19 +641,39 @@ impl<S: LoanStorePort> LoanRepositoryPort for S {
         &self,
         actor: AuthenticatedActor,
         model_id: String,
+        start_date: Option<String>,
+        loan_duration_days: Option<i32>,
     ) -> BoxFuture<'_, Result<SubscriptionReceipt, ApplicationError>> {
         Box::pin(async move {
             validate_reserve_request(&actor, &model_id)?;
+            let now = self.now();
             let receipt = SubscriptionReceipt {
                 subscription_id: self.new_id(),
                 model_id: model_id.clone(),
                 status: "ACTIVE".into(),
-                created_at: self.now(),
+                created_at: now,
             };
             self.transact(Box::new(move |tx| {
                 Box::pin(async move {
-                    let model = tx.lock_model(model_id).await?;
-                    ensure_can_subscribe(&model)?;
+                    let model = tx.lock_model(model_id.clone()).await?;
+                    if let Some(ref sd) = start_date {
+                        let days = loan_duration_days.unwrap_or(1);
+                        let (start_at, due_at, is_immediate) =
+                            resolve_loan_window(now, Some(sd), days, model.loan_duration_days)?;
+                        let (available_units, _) = tx
+                            .count_available_units_for_window(
+                                model_id,
+                                start_at,
+                                due_at,
+                                is_immediate,
+                            )
+                            .await?;
+                        if available_units > 0 {
+                            return Err(DomainError::UnitsCurrentlyAvailable(model.id).into());
+                        }
+                    } else {
+                        ensure_can_subscribe(&model)?;
+                    }
                     tx.upsert_subscription(actor, receipt).await
                 })
             }))

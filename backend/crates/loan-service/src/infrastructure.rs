@@ -209,6 +209,16 @@ impl PostgresAdapter {
             tx.execute("INSERT INTO loan.schema_migrations(version) VALUES ('0003_catalogue_and_loan_periods')", &[]).await.map_err(pg_error)?;
         }
 
+        if tx.query_opt("SELECT version FROM loan.schema_migrations WHERE version = '0004_two_day_max_loan_period'", &[]).await.map_err(pg_error)?.is_none() {
+            tx.batch_execute(include_str!("../migrations/0004_two_day_max_loan_period.sql")).await.map_err(pg_error)?;
+            tx.execute("INSERT INTO loan.schema_migrations(version) VALUES ('0004_two_day_max_loan_period')", &[]).await.map_err(pg_error)?;
+        }
+
+        if tx.query_opt("SELECT version FROM loan.schema_migrations WHERE version = '0005_scheduled_reservations'", &[]).await.map_err(pg_error)?.is_none() {
+            tx.batch_execute(include_str!("../migrations/0005_scheduled_reservations.sql")).await.map_err(pg_error)?;
+            tx.execute("INSERT INTO loan.schema_migrations(version) VALUES ('0005_scheduled_reservations')", &[]).await.map_err(pg_error)?;
+        }
+
         if let Some(ref pub_role) = self.cfg.publisher_role_name {
             let escaped_ident = pub_role.replace('"', "\"\"");
             let grant_sql =
@@ -328,7 +338,7 @@ impl PostgresAdapter {
                 roles: vec![Role::Student],
             };
             handles.push(tokio::spawn(async move {
-                adapter.reserve_device(actor, m_id, 2, c_id).await
+                adapter.reserve_device(actor, m_id, 2, None, c_id).await
             }));
         }
 
@@ -363,7 +373,7 @@ impl PostgresAdapter {
             roles: vec![Role::Student],
         };
         let subscription = self
-            .subscribe_availability(waitlist_actor.clone(), model_id.clone())
+            .subscribe_availability(waitlist_actor.clone(), model_id.clone(), None, None)
             .await?;
 
         // 3. Verify RBAC rejection when student attempts staff-only collection
@@ -695,6 +705,7 @@ fn reservation_from_row(row: &tokio_postgres::Row) -> Reservation {
         student_email: row.get("student_email"),
         status: row.get("status"),
         reserved_at: row.get("reserved_at"),
+        start_at: row.get("start_at"),
         due_at: row.get("due_at"),
         collected_at: row.get("collected_at"),
         returned_at: row.get("returned_at"),
@@ -726,12 +737,68 @@ impl LoanTransactionPort for PostgresLoanTransaction<'_> {
             })
         })
     }
-    fn available_unit(
+    fn available_unit_for_window(
         &mut self,
         model: String,
+        start_at: chrono::DateTime<Utc>,
+        due_at: chrono::DateTime<Utc>,
+        require_currently_available: bool,
     ) -> BoxFuture<'_, Result<Option<String>, ApplicationError>> {
         Box::pin(async move {
-            Ok(self.tx.query_opt("SELECT unit_id FROM loan.device_units WHERE model_id = $1 AND status = 'AVAILABLE' ORDER BY unit_id LIMIT 1 FOR UPDATE", &[&model]).await.map_err(pg_error)?.map(|r| r.get(0)))
+            Ok(self
+                .tx
+                .query_opt(
+                    "SELECT u.unit_id
+                     FROM loan.device_units u
+                     WHERE u.model_id = $1
+                       AND u.status <> 'MAINTENANCE'
+                       AND ($4::boolean = FALSE OR u.status = 'AVAILABLE')
+                       AND NOT EXISTS (
+                           SELECT 1 FROM loan.reservations r
+                           WHERE r.unit_id = u.unit_id
+                             AND r.status IN ('RESERVED', 'COLLECTED')
+                             AND r.start_at < $3 AND r.due_at > $2
+                       )
+                     ORDER BY u.unit_id
+                     LIMIT 1
+                     FOR UPDATE",
+                    &[&model, &start_at, &due_at, &require_currently_available],
+                )
+                .await
+                .map_err(pg_error)?
+                .map(|r| r.get(0)))
+        })
+    }
+    fn count_available_units_for_window(
+        &mut self,
+        model: String,
+        start_at: chrono::DateTime<Utc>,
+        due_at: chrono::DateTime<Utc>,
+        require_currently_available: bool,
+    ) -> BoxFuture<'_, Result<(i32, i32), ApplicationError>> {
+        Box::pin(async move {
+            let row = self
+                .tx
+                .query_one(
+                    "SELECT
+                        COUNT(*) FILTER (
+                            WHERE ($4::boolean = FALSE OR u.status = 'AVAILABLE')
+                              AND NOT EXISTS (
+                                  SELECT 1 FROM loan.reservations r
+                                  WHERE r.unit_id = u.unit_id
+                                    AND r.status IN ('RESERVED', 'COLLECTED')
+                                    AND r.start_at < $3 AND r.due_at > $2
+                              )
+                        )::int AS available_units,
+                        COUNT(*)::int AS total_bookable_units
+                     FROM loan.device_units u
+                     WHERE u.model_id = $1
+                       AND u.status <> 'MAINTENANCE'",
+                    &[&model, &start_at, &due_at, &require_currently_available],
+                )
+                .await
+                .map_err(pg_error)?;
+            Ok((row.get(0), row.get(1)))
         })
     }
     fn lock_reservation(
@@ -773,11 +840,14 @@ impl LoanTransactionPort for PostgresLoanTransaction<'_> {
     fn insert_reservation(
         &mut self,
         r: Reservation,
+        is_immediate: bool,
     ) -> BoxFuture<'_, Result<(), ApplicationError>> {
         Box::pin(async move {
-            self.tx.execute("UPDATE loan.device_units SET status = 'RESERVED', updated_at = $2 WHERE unit_id = $1", &[&r.unit_id, &r.reserved_at]).await.map_err(pg_error)?;
-            self.tx.execute("UPDATE loan.device_models SET available_units = available_units - 1, updated_at = $2 WHERE id = $1", &[&r.model_id, &r.reserved_at]).await.map_err(pg_error)?;
-            self.tx.execute("INSERT INTO loan.reservations (reservation_id, model_id, unit_id, student_sub, student_email, status, reserved_at, due_at, correlation_id) VALUES ($1,$2,$3,$4,$5,'RESERVED',$6,$7,$8)", &[&r.reservation_id, &r.model_id, &r.unit_id, &r.student_sub, &r.student_email, &r.reserved_at, &r.due_at, &r.correlation_id]).await.map_err(pg_error)?;
+            if is_immediate {
+                self.tx.execute("UPDATE loan.device_units SET status = 'RESERVED', updated_at = $2 WHERE unit_id = $1", &[&r.unit_id, &r.reserved_at]).await.map_err(pg_error)?;
+                self.tx.execute("UPDATE loan.device_models SET available_units = available_units - 1, updated_at = $2 WHERE id = $1", &[&r.model_id, &r.reserved_at]).await.map_err(pg_error)?;
+            }
+            self.tx.execute("INSERT INTO loan.reservations (reservation_id, model_id, unit_id, student_sub, student_email, status, reserved_at, start_at, due_at, correlation_id) VALUES ($1,$2,$3,$4,$5,'RESERVED',$6,$7,$8,$9)", &[&r.reservation_id, &r.model_id, &r.unit_id, &r.student_sub, &r.student_email, &r.reserved_at, &r.start_at, &r.due_at, &r.correlation_id]).await.map_err(pg_error)?;
             Ok(())
         })
     }
@@ -797,8 +867,20 @@ impl LoanTransactionPort for PostgresLoanTransaction<'_> {
     }
     fn save_collection(&mut self, r: Reservation) -> BoxFuture<'_, Result<(), ApplicationError>> {
         Box::pin(async move {
+            let prev_status: String = self
+                .tx
+                .query_one(
+                    "SELECT status FROM loan.device_units WHERE unit_id = $1",
+                    &[&r.unit_id],
+                )
+                .await
+                .map_err(pg_error)?
+                .get(0);
             self.tx.execute("UPDATE loan.reservations SET status = $2, collected_at = $3 WHERE reservation_id = $1", &[&r.reservation_id, &r.status, &r.collected_at]).await.map_err(pg_error)?;
             self.tx.execute("UPDATE loan.device_units SET status = 'COLLECTED', updated_at = $2 WHERE unit_id = $1", &[&r.unit_id, &r.collected_at]).await.map_err(pg_error)?;
+            if prev_status == "AVAILABLE" {
+                self.tx.execute("UPDATE loan.device_models SET available_units = available_units - 1, updated_at = $2 WHERE id = $1", &[&r.model_id, &r.collected_at]).await.map_err(pg_error)?;
+            }
             Ok(())
         })
     }

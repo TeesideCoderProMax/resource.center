@@ -40,7 +40,7 @@ import json, os, urllib.request
 items = json.load(urllib.request.urlopen(os.environ['LOAN_API_URL'] + '/api/v1/catalogue'))['items']
 assert len(items) == 36
 for item in items:
-    assert item['loanDurationDays'] == 14
+    assert item['loanDurationDays'] == 2
     assert len(item['specifications']) >= 3
     with urllib.request.urlopen(os.environ['WEB_URL'] + item['imageUrl']) as response:
         assert response.status == 200
