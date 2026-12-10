@@ -14,6 +14,7 @@ export function correlationId(incoming: string | null): string {
 export function routeTemplate(path: string): string {
   return path
     .replace(UUID, "{id}")
+    .replace(/^catalogue\/([^/]+)\/availability$/, "catalogue/{id}/availability")
     .replace(/^staff\/inventory\/models\/([^/]+)(\/units)?$/, "staff/inventory/models/{id}$2")
     .replace(/^staff\/inventory\/units\/([^/]+)$/, "staff/inventory/units/{id}")
     .slice(0, 100);

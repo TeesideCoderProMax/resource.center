@@ -2,24 +2,53 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { AddToBag, AvailabilityPill, DevicePreview, LoanPeriod, ReserveActions } from "@/components/DeviceCard";
+import { useEffect, useState } from "react";
+import { AddToBag, AvailabilityPill, DevicePreview, LoanPeriod, ReserveActions, type AvailabilityCheckStatus } from "@/components/DeviceCard";
 import { Icon, type IconName } from "@/components/Icon";
-import type { DeviceModelSummary } from "@/lib/loan";
+import type { DeviceModelSummary, WindowAvailability } from "@/lib/loan";
 
 const WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+const MAX_SCHEDULE_DAYS = 90;
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const fmtDay = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+const toIsoDate = (d: Date) => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+};
+const parseIsoDate = (iso: string) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d);
+};
+
+interface AvailabilityState {
+  status: AvailabilityCheckStatus;
+  availableUnits?: number;
+  totalBookableUnits?: number;
+}
 
 /**
- * Month view of the loan window if reserved today. Illustrative only: reservations start
- * immediately and the API sets the real due time, which the confirmation shows.
+ * Interactive month calendar allowing borrowers to pick today or a future start date
+ * (up to 90 days ahead) for a 1–2 day loan window, with live database availability feedback.
  */
-function LoanCalendar({ days }: { days: number }) {
+function LoanCalendar({
+  startDate,
+  days,
+  onSelectDate,
+  availability,
+}: {
+  startDate: string;
+  days: number;
+  onSelectDate: (iso: string) => void;
+  availability: AvailabilityState;
+}) {
   const today = startOfDay(new Date());
-  const due = addDays(today, days);
+  const maxDate = addDays(today, MAX_SCHEDULE_DAYS);
+  const selectedStart = parseIsoDate(startDate);
+  const due = addDays(selectedStart, days);
   const [offset, setOffset] = useState(0);
   const first = new Date(today.getFullYear(), today.getMonth() + offset, 1);
   const lead = (first.getDay() + 6) % 7;
@@ -31,28 +60,82 @@ function LoanCalendar({ days }: { days: number }) {
       <div className="row">
         <strong className="small">{first.toLocaleDateString("en-GB", { month: "long", year: "numeric" })}</strong>
         <span className="row-start">
-          <button className="icon-btn sm" disabled={offset === 0} onClick={() => setOffset(offset - 1)} aria-label="Previous month"><Icon name="chevronLeft" size={16} /></button>
-          <button className="icon-btn sm" disabled={offset >= 1} onClick={() => setOffset(offset + 1)} aria-label="Next month"><Icon name="chevronRight" size={16} /></button>
+          <button type="button" className="icon-btn sm" disabled={offset === 0} onClick={() => setOffset(offset - 1)} aria-label="Previous month"><Icon name="chevronLeft" size={16} /></button>
+          <button type="button" className="icon-btn sm" disabled={offset >= 3} onClick={() => setOffset(offset + 1)} aria-label="Next month"><Icon name="chevronRight" size={16} /></button>
         </span>
       </div>
-      <div className="cal-grid" aria-hidden="true">
+      <div className="cal-grid" role="grid" aria-label="Select reservation start date">
         {WEEKDAYS.map((w) => <span key={w} className="cal-head">{w}</span>)}
         {cells.map((d) => {
           const t = d.getTime();
+          const iso = toIsoDate(d);
+          const disabled = t < today.getTime() || t > maxDate.getTime();
           const cls = [
+            "cal-day",
             d.getMonth() !== first.getMonth() && "cal-out",
-            t < today.getTime() && "cal-past",
-            t === today.getTime() && "cal-start",
+            disabled && "cal-past",
+            t === selectedStart.getTime() && "cal-start",
             t === due.getTime() && "cal-end",
-            t > today.getTime() && t < due.getTime() && "cal-span",
+            t > selectedStart.getTime() && t < due.getTime() && "cal-span",
           ].filter(Boolean).join(" ");
-          return <span key={t} className={cls}>{d.getDate()}</span>;
+          return (
+            <button
+              key={t}
+              type="button"
+              className={cls}
+              disabled={disabled}
+              aria-pressed={t === selectedStart.getTime()}
+              aria-label={`Select ${fmtDay(d)}`}
+              onClick={() => onSelectDate(iso)}
+            >
+              {d.getDate()}
+            </button>
+          );
         })}
       </div>
       <p className="cal-summary">
-        <span><span className="dot accent-dot" aria-hidden="true" /> {fmtDay(today)} – {fmtDay(due)}</span>
-        <span className="muted small">Starts when you reserve; exact due time is confirmed then.</span>
+        <span><span className="dot accent-dot" aria-hidden="true" /> {fmtDay(selectedStart)} – {fmtDay(due)}</span>
+        <span className="muted small">Select a start date (up to 2 days max).</span>
       </p>
+      <div
+        role="status"
+        aria-live="polite"
+        className={`cal-status ${
+          availability.status === "checking"
+            ? "cal-status-loading"
+            : availability.status === "available"
+              ? "cal-status-ok"
+              : "cal-status-err"
+        }`}
+      >
+        {availability.status === "checking" && (
+          <>
+            <span className="cal-spinner" aria-hidden="true" />
+            <span>Checking stock for {fmtDay(selectedStart)} – {fmtDay(due)}…</span>
+          </>
+        )}
+        {availability.status === "available" && (
+          <>
+            <Icon name="check" size={15} />
+            <span>
+              Available for {fmtDay(selectedStart)} – {fmtDay(due)} ({availability.availableUnits ?? 1}{" "}
+              {(availability.availableUnits ?? 1) === 1 ? "unit" : "units"} free)
+            </span>
+          </>
+        )}
+        {availability.status === "unavailable" && (
+          <>
+            <Icon name="warning" size={15} />
+            <span>No stock available for {fmtDay(selectedStart)} – {fmtDay(due)}. Please check other dates or subscribe for email alerts.</span>
+          </>
+        )}
+        {availability.status === "error" && (
+          <>
+            <Icon name="warning" size={15} />
+            <span>Could not verify stock right now. Please try selecting dates again.</span>
+          </>
+        )}
+      </div>
     </div>
   );
 }
@@ -70,6 +153,35 @@ export function DeviceDetail({ item, canAct, signInHref }: { item: DeviceModelSu
   const router = useRouter();
   const available = item.availableUnits > 0;
   const [days, setDays] = useState(1);
+  const [startDate, setStartDate] = useState(() => toIsoDate(startOfDay(new Date())));
+  const [checkSeq, setCheckSeq] = useState(0);
+  const [availability, setAvailability] = useState<AvailabilityState>({ status: "checking" });
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setAvailability({ status: "checking" });
+    fetch(
+      `/api/loan/catalogue/${encodeURIComponent(item.id)}/availability?startDate=${encodeURIComponent(startDate)}&days=${days}`,
+      { cache: "no-store", signal: controller.signal },
+    )
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return (await res.json()) as WindowAvailability;
+      })
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        setAvailability({
+          status: data.available ? "available" : "unavailable",
+          availableUnits: data.availableUnits,
+          totalBookableUnits: data.totalBookableUnits,
+        });
+      })
+      .catch((err) => {
+        if (controller.signal.aborted || (err instanceof DOMException && err.name === "AbortError")) return;
+        setAvailability({ status: "error" });
+      });
+    return () => controller.abort();
+  }, [item.id, startDate, days, checkSeq]);
 
   return (
     <>
@@ -142,7 +254,7 @@ export function DeviceDetail({ item, canAct, signInHref }: { item: DeviceModelSu
             <span className="pill pill-accent">Up to {item.loanDurationDays} days</span>
           </div>
           <LoanPeriod item={item} days={days} onChange={setDays} />
-          <LoanCalendar days={days} />
+          <LoanCalendar startDate={startDate} days={days} onSelectDate={setStartDate} availability={availability} />
           <div>
             <span className="field-label"><Icon name="pin" size={16} /> Pickup &amp; return hub</span>
             <div className="pickup">
@@ -157,7 +269,19 @@ export function DeviceDetail({ item, canAct, signInHref }: { item: DeviceModelSu
             {canAct ? (
               <>
                 <AddToBag item={item} wide />
-                <ReserveActions item={item} wide days={days} onDaysChange={setDays} showPeriod={false} onChanged={() => router.refresh()} />
+                <ReserveActions
+                  item={item}
+                  wide
+                  days={days}
+                  onDaysChange={setDays}
+                  showPeriod={false}
+                  startDate={startDate}
+                  availabilityStatus={availability.status}
+                  onChanged={() => {
+                    setCheckSeq((n) => n + 1);
+                    router.refresh();
+                  }}
+                />
               </>
             ) : signInHref ? (
               <a className="btn primary wide" href={signInHref}>Sign in to reserve or subscribe</a>

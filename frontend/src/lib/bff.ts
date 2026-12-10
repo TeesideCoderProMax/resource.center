@@ -10,6 +10,7 @@ type HttpMethod = "GET" | "POST" | "PATCH" | "DELETE";
 
 const ROUTES: { method: HttpMethod; pattern: RegExp; auth: boolean }[] = [
   { method: "GET", pattern: /^catalogue$/, auth: false },
+  { method: "GET", pattern: new RegExp(`^catalogue/${MODEL_SLUG}/availability$`), auth: false },
   { method: "GET", pattern: /^reservations$/, auth: true },
   { method: "POST", pattern: /^reservations$/, auth: true },
   { method: "POST", pattern: /^subscriptions$/, auth: true },
@@ -49,8 +50,13 @@ export function sanitizeBody(path: string, body: unknown): string | undefined {
   const o = asObj(body);
   if (path === "reservations" || path === "subscriptions") {
     const modelId = asStr(o.modelId);
-    const loanDurationDays = path === "reservations" ? o.loanDurationDays : undefined;
-    return JSON.stringify({ modelId, ...(path === "reservations" ? { loanDurationDays } : {}) });
+    const startDate = typeof o.startDate === "string" && o.startDate.trim() ? o.startDate.trim() : undefined;
+    const loanDurationDays = path === "reservations" || startDate ? o.loanDurationDays : undefined;
+    return JSON.stringify({
+      modelId,
+      ...(loanDurationDays !== undefined ? { loanDurationDays } : {}),
+      ...(startDate ? { startDate } : {}),
+    });
   }
   if (path === "staff/inventory/models") {
     const specifications = Array.isArray(o.specifications)

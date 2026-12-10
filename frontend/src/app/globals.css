@@ -346,14 +346,30 @@ select { padding: .55rem .75rem; border-radius: .75rem; border: 1px solid var(--
 .reserve-panel .field-label { margin: 0; }
 .calendar { padding: .85rem; border-radius: .9rem; background: var(--surface); border: 1px solid var(--border-soft); }
 .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: .25rem 0; text-align: center; font-size: .82rem; margin-top: .5rem; }
-.cal-grid span { padding: .35rem 0; }
+.cal-grid span, .cal-day { padding: .35rem 0; }
+.cal-day { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; border-radius: .35rem; transition: background .15s ease, color .15s ease; }
+.cal-day:hover:not(:disabled):not(.cal-start):not(.cal-end) { background: var(--surface-mid); }
+.cal-day:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.cal-day:disabled { cursor: not-allowed; opacity: .45; }
 .cal-head { color: var(--secondary); font-size: .7rem; font-weight: 700; }
 .cal-out, .cal-past { color: color-mix(in oklab, var(--muted) 45%, transparent); }
-.cal-span { background: var(--primary-soft); color: var(--on-primary-soft); font-weight: 600; }
+.cal-span { background: var(--primary-soft); color: var(--on-primary-soft); font-weight: 600; border-radius: 0; }
 .cal-start, .cal-end { background: var(--primary); color: var(--on-primary); font-weight: 700; }
 .cal-start { border-radius: .5rem 0 0 .5rem; } .cal-end { border-radius: 0 .5rem .5rem 0; }
 .cal-start.cal-end { border-radius: .5rem; }
 .cal-summary { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .25rem; margin: .6rem 0 0; padding-top: .6rem; border-top: 1px solid var(--border-soft); font-size: .8rem; font-weight: 600; }
+.cal-status { display: flex; align-items: center; gap: .5rem; margin-top: .6rem; padding: .55rem .7rem; border-radius: .65rem; font-size: .8rem; font-weight: 600; line-height: 1.35; border: 1px solid var(--border-soft); }
+.cal-status-loading { background: var(--surface-low); color: var(--muted); }
+.cal-status-ok { background: color-mix(in oklab, #16a34a 14%, var(--surface)); color: #15803d; border-color: color-mix(in oklab, #16a34a 38%, transparent); }
+.cal-status-err { background: color-mix(in oklab, #dc2626 14%, var(--surface)); color: #b91c1c; border-color: color-mix(in oklab, #dc2626 38%, transparent); }
+@media (prefers-color-scheme: dark) {
+  .cal-status-ok { color: #86efac; }
+  .cal-status-err { color: #fca5a5; }
+}
+html[data-theme="dark"] .cal-status-ok { color: #86efac; }
+html[data-theme="dark"] .cal-status-err { color: #fca5a5; }
+.cal-spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid color-mix(in oklab, var(--primary) 25%, transparent); border-top-color: var(--primary); animation: cal-spin .7s linear infinite; flex-shrink: 0; }
+@keyframes cal-spin { to { transform: rotate(360deg); } }
 .pickup { display: flex; flex-direction: column; gap: .2rem; margin-top: .4rem; padding: .8rem .9rem; border-radius: .9rem; border: 1px solid color-mix(in oklab, var(--primary) 35%, transparent); background: var(--primary-soft); }
 .reserve-actions { display: flex; flex-direction: column; gap: .6rem; }
 .reserve-actions .ok, .reserve-actions .alert { margin: 0; }

@@ -50,9 +50,20 @@ export interface ReservationRow {
   studentEmail: string;
   status: "RESERVED" | "COLLECTED" | "RETURNED";
   reservedAt: string;
+  startAt?: string;
   dueAt: string;
   collectedAt: string | null;
   returnedAt: string | null;
+}
+
+export interface WindowAvailability {
+  modelId: string;
+  startDate: string;
+  endDate: string;
+  loanDurationDays: number;
+  available: boolean;
+  availableUnits: number;
+  totalBookableUnits: number;
 }
 
 export interface ApiError {

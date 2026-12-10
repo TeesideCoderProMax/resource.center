@@ -15,9 +15,9 @@ const UNIT_ID = "[A-Za-z0-9._-]+";
 const HOUR = 3600_000;
 
 const MODELS = [
-  { id: "dell-latitude-7440", name: "Dell Latitude 7440", category: "laptop", description: "14-inch business laptop", loanDurationDays: 14, units: 2, imageUrl: "/catalogue/dell-latitude-7440.webp", imageAlt: "Dell Latitude 7440", specifications: [{ label: "Configuration", value: "14-inch business laptop" }] },
-  { id: "ipad-air-m2", name: "iPad Air M2", category: "tablet", description: "11-inch tablet with pencil", loanDurationDays: 14, units: 1, imageUrl: "/catalogue/ipad-air-m2.webp", imageAlt: "iPad Air M2", specifications: [{ label: "Configuration", value: "11-inch tablet with pencil" }] },
-  { id: "canon-r50", name: "Canon EOS R50", category: "camera", description: "Mirrorless camera kit", loanDurationDays: 14, units: 0, imageUrl: "/catalogue/canon-eos-r50.webp", imageAlt: "Canon EOS R50", specifications: [{ label: "Configuration", value: "Mirrorless camera kit" }] },
+  { id: "dell-latitude-7440", name: "Dell Latitude 7440", category: "laptop", description: "14-inch business laptop", loanDurationDays: 2, units: 2, imageUrl: "/catalogue/dell-latitude-7440.webp", imageAlt: "Dell Latitude 7440", specifications: [{ label: "Configuration", value: "14-inch business laptop" }] },
+  { id: "ipad-air-m2", name: "iPad Air M2", category: "tablet", description: "11-inch tablet with pencil", loanDurationDays: 2, units: 1, imageUrl: "/catalogue/ipad-air-m2.webp", imageAlt: "iPad Air M2", specifications: [{ label: "Configuration", value: "11-inch tablet with pencil" }] },
+  { id: "canon-r50", name: "Canon EOS R50", category: "camera", description: "Mirrorless camera kit", loanDurationDays: 2, units: 0, imageUrl: "/catalogue/canon-eos-r50.webp", imageAlt: "Canon EOS R50", specifications: [{ label: "Configuration", value: "Mirrorless camera kit" }] },
 ];
 
 let state;
@@ -112,6 +112,43 @@ async function handle(req, cid) {
   if (req.method === "GET" && path === "/api/v1/catalogue") {
     return [200, { items: state.models.map(summary), correlationId: cid, auth0Configured: true }];
   }
+  const availMatch = path.match(/^\/api\/v1\/catalogue\/([a-z0-9-]+)\/availability$/);
+  if (req.method === "GET" && availMatch) {
+    const model = state.models.find((m) => m.id === availMatch[1]);
+    if (!model) return [404, { error: "NotFound", message: "model not found" }];
+    const url = new URL(req.url, "http://localhost");
+    const startDate = url.searchParams.get("startDate") ?? "";
+    const days = Number(url.searchParams.get("days"));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !Number.isInteger(days) || days < 1 || days > model.loanDurationDays) {
+      return [400, { error: "InvalidInput", message: "Invalid startDate or days" }];
+    }
+    const todayIso = new Date().toISOString().slice(0, 10);
+    if (startDate < todayIso) return [400, { error: "InvalidInput", message: "startDate cannot be in the past" }];
+    const isImmediate = startDate === todayIso;
+    const startMs = isImmediate ? Date.now() : Date.parse(`${startDate}T00:00:00Z`);
+    const dueMs = startMs + days * 24 * HOUR;
+    const bookable = state.units.filter((u) => u.modelId === model.id && u.status !== "MAINTENANCE");
+    const free = bookable.filter((u) => {
+      if (isImmediate && u.status !== "AVAILABLE") return false;
+      return !state.reservations.some((r) => {
+        if (r.unitId !== u.id || (r.status !== "RESERVED" && r.status !== "COLLECTED")) return false;
+        const rStart = Date.parse(r.startAt ?? r.reservedAt);
+        const rDue = Date.parse(r.dueAt);
+        return rStart < dueMs && rDue > startMs;
+      });
+    });
+    const endDate = new Date(dueMs).toISOString().slice(0, 10);
+    return [200, {
+      modelId: model.id,
+      startDate,
+      endDate,
+      loanDurationDays: days,
+      available: free.length > 0,
+      availableUnits: free.length,
+      totalBookableUnits: bookable.length,
+      correlationId: cid,
+    }];
+  }
 
   const a = actor(req);
   if (a.error) return [a.error[0], { error: a.error[1], message: a.error[2] }];
@@ -125,21 +162,42 @@ async function handle(req, cid) {
     if (typeof body.modelId !== "string" || !body.modelId.trim()) return [400, { error: "InvalidInput", message: "modelId is required" }];
     const model = state.models.find((m) => m.id === body.modelId);
     if (!model) return [404, { error: "NotFound", message: "model not found" }];
-    const unit = state.units.find((u) => u.modelId === model.id && u.status === "AVAILABLE");
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const hasStart = typeof body.startDate === "string" && body.startDate.trim().length > 0;
+    const startDate = hasStart ? body.startDate.trim() : null;
+    if (startDate && (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || startDate < todayIso)) {
+      return [400, { error: "InvalidInput", message: "Invalid startDate" }];
+    }
+    const isImmediate = !startDate || startDate === todayIso;
+    const reqDays = path === "/api/v1/reservations" ? body.loanDurationDays : (body.loanDurationDays ?? 1);
+    if (path === "/api/v1/reservations" && (!Number.isInteger(reqDays) || reqDays < 1 || reqDays > model.loanDurationDays)) {
+      return [400, { error: "InvalidInput", message: "Choose 1–2 whole days" }];
+    }
+    const now = new Date();
+    const startMs = isImmediate ? now.getTime() : Date.parse(`${startDate}T00:00:00Z`);
+    const dueMs = startMs + reqDays * 24 * HOUR;
+    const unit = state.units.find((u) => {
+      if (u.modelId !== model.id || u.status === "MAINTENANCE") return false;
+      if (isImmediate && u.status !== "AVAILABLE") return false;
+      return !state.reservations.some((r) => {
+        if (r.unitId !== u.id || (r.status !== "RESERVED" && r.status !== "COLLECTED")) return false;
+        const rStart = Date.parse(r.startAt ?? r.reservedAt);
+        const rDue = Date.parse(r.dueAt);
+        return rStart < dueMs && rDue > startMs;
+      });
+    });
     if (path === "/api/v1/subscriptions") {
       if (unit) return [409, { error: "UnitsCurrentlyAvailable", message: "units are available" }];
       let s = state.subscriptions.find((x) => x.modelId === model.id && x.sub === a.sub && x.status === "ACTIVE");
       if (!s) state.subscriptions.push((s = { subscriptionId: randomUUID(), modelId: model.id, sub: a.sub, email: a.email, status: "ACTIVE", createdAt: new Date().toISOString() }));
       return [201, { subscriptionId: s.subscriptionId, modelId: s.modelId, status: s.status, createdAt: s.createdAt }];
     }
-    if (!Number.isInteger(body.loanDurationDays) || body.loanDurationDays < 1 || body.loanDurationDays > model.loanDurationDays) return [400, { error: "InvalidInput", message: "Choose 1–14 whole days" }];
     if (!unit) return [409, { error: "NoAvailableUnits", message: "no units available" }];
-    unit.status = "RESERVED";
-    const now = new Date();
+    if (isImmediate) unit.status = "RESERVED";
     const r = { reservationId: randomUUID(), modelId: model.id, unitId: unit.id, studentSub: a.sub, studentEmail: a.email, status: "RESERVED",
-      reservedAt: now.toISOString(), dueAt: new Date(now.getTime() + body.loanDurationDays * 24 * HOUR).toISOString(), collectedAt: null, returnedAt: null };
+      reservedAt: now.toISOString(), startAt: new Date(startMs).toISOString(), dueAt: new Date(dueMs).toISOString(), collectedAt: null, returnedAt: null };
     state.reservations.unshift(r);
-    return [201, { reservationId: r.reservationId, modelId: r.modelId, unitId: r.unitId, status: r.status, reservedAt: r.reservedAt, dueAt: r.dueAt, correlationId: cid }];
+    return [201, { reservationId: r.reservationId, modelId: r.modelId, unitId: r.unitId, status: r.status, reservedAt: r.reservedAt, startAt: r.startAt, dueAt: r.dueAt, correlationId: cid }];
   }
   const m = path.match(new RegExp(`^/api/v1/reservations/(${UUID})/(collect|return)$`));
   if (req.method === "POST" && m) {
@@ -180,7 +238,7 @@ async function handle(req, cid) {
       const imageAlt = typeof body.imageAlt === "string" ? body.imageAlt.trim() : "";
       if (!new RegExp(`^${MODEL_SLUG}$`).test(id) || id.includes("--")) return [400, { error: "InvalidInput", message: "id must be 2–64 lowercase letters, digits, or single hyphens" }];
       if (!name || !category || !description || !imageAlt) return [400, { error: "InvalidInput", message: "name, category, description, and imageAlt are required" }];
-      if (!Number.isInteger(body.loanDurationDays) || body.loanDurationDays < 1 || body.loanDurationDays > 14) return [400, { error: "InvalidInput", message: "loanDurationDays must be between 1 and 14" }];
+      if (!Number.isInteger(body.loanDurationDays) || body.loanDurationDays < 1 || body.loanDurationDays > 2) return [400, { error: "InvalidInput", message: "loanDurationDays must be between 1 and 2" }];
       if (!validateImageUrl(body.imageUrl)) return [400, { error: "InvalidInput", message: "imageUrl must be a /catalogue/ path, https:// URL, or base64 webp/png/jpeg image" }];
       if (!Array.isArray(body.specifications) || body.specifications.length === 0 || body.specifications.some((s) => !s?.label?.trim() || !s?.value?.trim())) {
         return [400, { error: "InvalidInput", message: "at least 1 complete specification is required" }];

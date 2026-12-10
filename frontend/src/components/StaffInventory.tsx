@@ -180,7 +180,7 @@ export function StaffInventory({ initialModels }: { initialModels?: StaffInvento
   const [modelId, setModelId] = useState("");
   const [idTouched, setIdTouched] = useState(false);
   const [category, setCategory] = useState("");
-  const [loanDurationDays, setLoanDurationDays] = useState("14");
+  const [loanDurationDays, setLoanDurationDays] = useState("2");
   const [description, setDescription] = useState("");
   const [imageMode, setImageMode] = useState<ImageMode>("upload");
   const [imageUrl, setImageUrl] = useState("");
@@ -257,7 +257,7 @@ export function StaffInventory({ initialModels }: { initialModels?: StaffInvento
     setModelId("");
     setIdTouched(false);
     setCategory("");
-    setLoanDurationDays("14");
+    setLoanDurationDays("2");
     setDescription("");
     setImageMode("upload");
     setImageUrl("");
@@ -331,9 +331,9 @@ export function StaffInventory({ initialModels }: { initialModels?: StaffInvento
     }
 
     const days = Number(loanDurationDays);
-    if (!Number.isInteger(days) || days < 1 || days > 14) {
+    if (!Number.isInteger(days) || days < 1 || days > 2) {
       form?.querySelector<HTMLElement>("#inv-add-days")?.focus();
-      setFormError("Maximum loan period must be a whole number from 1 to 14 days.");
+      setFormError("Maximum loan period must be a whole number from 1 to 2 days.");
       return;
     }
 
@@ -883,7 +883,7 @@ export function StaffInventory({ initialModels }: { initialModels?: StaffInvento
                 type="number"
                 required
                 min={1}
-                max={14}
+                max={2}
                 step={1}
                 value={loanDurationDays}
                 onChange={(e) => setLoanDurationDays(e.target.value)}

@@ -68,7 +68,7 @@ test("desk telemetry is derived from the catalogue and reservation rows", () => 
 
 test("dashboard sidebar nests Collection queue, Loans and Overdue in a collapsible tree", async () => {
   fakeFetch({ "GET reservations": { status: 200, body: [row()] } });
-  render(<StaffDesk catalogue={[{ id: "cam", name: "Canon", category: "camera", description: "c", loanDurationDays: 14, totalUnits: 2, availableUnits: 1 }]} />);
+  render(<StaffDesk catalogue={[{ id: "cam", name: "Canon", category: "camera", description: "c", loanDurationDays: 2, totalUnits: 2, availableUnits: 1 }]} />);
   const nav = await screen.findByRole("complementary", { name: "Staff sections" });
   expect(within(nav).getByRole("link", { name: /Collection queue/ })).toHaveAttribute("href", "/staff/dashboard#queue");
   expect(within(nav).getByRole("link", { name: "Loans" })).toHaveAttribute("href", "/staff/dashboard#loans");

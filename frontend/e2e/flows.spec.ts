@@ -221,13 +221,13 @@ test("chosen loan period controls the calendar and the recorded due date", async
   const period = page.getByRole("combobox", { name: "Loan period for Dell Latitude 7440" });
   await expect(period).toHaveValue("1");
   const initialWindow = await page.locator(".cal-summary").filter({ visible: true }).textContent();
-  await period.selectOption("14");
+  await period.selectOption("2");
   await expect(page.locator(".cal-summary").filter({ visible: true })).not.toHaveText(initialWindow!);
   await page.getByRole("button", { name: "Reserve" }).click();
   await expect(page.getByRole("status")).toContainText("Reserved Dell Latitude 7440");
   const response = await page.request.get("/api/loan/reservations");
   const rows = await response.json();
-  expect(Date.parse(rows[0].dueAt) - Date.parse(rows[0].reservedAt)).toBe(14 * 86400000);
+  expect(Date.parse(rows[0].dueAt) - Date.parse(rows[0].reservedAt)).toBe(2 * 86400000);
 });
 
 test("catalogue images, collapsible filters and loan controls fit a phone screen", async ({ page, context }) => {

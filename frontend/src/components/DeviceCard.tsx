@@ -69,13 +69,17 @@ export function AddToBag({ item, wide = false }: { item: DeviceModelSummary; wid
  * Reserve/subscribe actions. Counts are never changed optimistically: after every attempt the
  * parent reloads from the API, which stays authoritative.
  */
-export function ReserveActions({ item, onChanged, wide = false, days, onDaysChange, showPeriod = true }: {
+export type AvailabilityCheckStatus = "checking" | "available" | "unavailable" | "error";
+
+export function ReserveActions({ item, onChanged, wide = false, days, onDaysChange, showPeriod = true, startDate, availabilityStatus }: {
   item: DeviceModelSummary;
   onChanged?: () => void | Promise<void>;
   wide?: boolean;
   days?: number;
   onDaysChange?: (days: number) => void;
   showPeriod?: boolean;
+  startDate?: string;
+  availabilityStatus?: AvailabilityCheckStatus;
 }) {
   const [localDays, setLocalDays] = useState(1);
   const selectedDays = days ?? localDays;
@@ -83,7 +87,11 @@ export function ReserveActions({ item, onChanged, wide = false, days, onDaysChan
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<NoticeValue>(null);
   // A 409 last-unit race means the shown count is stale; offer subscribe straight away.
-  const subscribe = item.availableUnits <= 0 || notice?.hint === "subscribe";
+  const scheduledMode = availabilityStatus !== undefined;
+  const subscribe = scheduledMode
+    ? availabilityStatus === "unavailable" || notice?.hint === "subscribe"
+    : item.availableUnits <= 0 || notice?.hint === "subscribe";
+  const reserveDisabled = busy || (scheduledMode && availabilityStatus !== "available");
 
   async function act(action: "reservations" | "subscriptions") {
     if (busy) return;
@@ -91,14 +99,21 @@ export function ReserveActions({ item, onChanged, wide = false, days, onDaysChan
     setNotice(null);
     try {
       if (action === "reservations") {
-        const r = await call<{ dueAt: string; unitId: string }>("POST", action, { modelId: item.id, loanDurationDays: selectedDays });
+        const r = await call<{ dueAt: string; unitId: string }>("POST", action, {
+          modelId: item.id,
+          loanDurationDays: selectedDays,
+          ...(startDate ? { startDate } : {}),
+        });
         setNotice({
           kind: "ok",
           text: `Reserved ${item.name} (unit ${r.unitId}). Due back ${fmt(r.dueAt)}. Next: collect it at the Resource Center desk; staff will mark it collected.`,
           link: { href: "/reservations", label: "View my reservations" },
         });
       } else {
-        await call("POST", action, { modelId: item.id });
+        await call("POST", action, {
+          modelId: item.id,
+          ...(startDate ? { startDate, loanDurationDays: selectedDays } : {}),
+        });
         setNotice({ kind: "ok", text: `Subscribed. You will be emailed when ${item.name} is available.` });
       }
     } catch (e) {
@@ -110,6 +125,21 @@ export function ReserveActions({ item, onChanged, wide = false, days, onDaysChan
   }
 
   const cls = wide ? " wide" : "";
+  if (scheduledMode) {
+    return (
+      <>
+        <Notice notice={notice} />
+        <button className={`btn primary${cls}`} disabled={reserveDisabled} aria-busy={busy} onClick={() => act("reservations")}>
+          <Icon name="calendar" />{busy ? "Reserving…" : "Reserve"}
+        </button>
+        {subscribe && (
+          <button className={`btn${cls}`} disabled={busy} aria-busy={busy} onClick={() => act("subscriptions")}>
+            {busy ? "Subscribing…" : "Notify me when available"}
+          </button>
+        )}
+      </>
+    );
+  }
   return (
     <>
       {showPeriod && !subscribe && <LoanPeriod item={item} days={selectedDays} onChange={setDays} disabled={busy} />}

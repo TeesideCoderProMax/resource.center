@@ -64,13 +64,13 @@ test("signed-out viewers see no action buttons", () => {
 
 test("sends the chosen whole-day period with the reservation", async () => {
   const fetch = fakeFetch({ "POST reservations": { status: 201, body: { unitId: "u", dueAt: "2026-11-18T10:00:00Z" } } });
-  render(<DeviceCard item={{ ...item, loanDurationDays: 14 }} canAct />);
+  render(<DeviceCard item={{ ...item, loanDurationDays: 2 }} canAct />);
   const selector = screen.getByRole("combobox", { name: "Loan period for iPad" });
   expect(selector).toHaveValue("1");
-  fireEvent.change(selector, { target: { value: "14" } });
+  fireEvent.change(selector, { target: { value: "2" } });
   fireEvent.click(screen.getByRole("button", { name: "Reserve" }));
   await screen.findByRole("status");
-  expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({ modelId: "ipad", loanDurationDays: 14 });
+  expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({ modelId: "ipad", loanDurationDays: 2 });
 });
 
 test("shows a product image and falls back when it fails", () => {

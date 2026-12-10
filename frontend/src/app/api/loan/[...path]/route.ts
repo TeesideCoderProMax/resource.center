@@ -57,8 +57,9 @@ async function forward(req: NextRequest, path: string, correlation: string) {
     if (body) headers["content-type"] = "application/json";
   }
 
+  const search = req.method === "GET" ? req.nextUrl.search : "";
   try {
-    const res = await fetch(`${base}/api/v1/${path}`, { method: req.method, headers, body, cache: "no-store" });
+    const res = await fetch(`${base}/api/v1/${path}${search}`, { method: req.method, headers, body, cache: "no-store" });
     const text = await res.text();
     return new NextResponse(text, {
       status: res.status,
