@@ -4,7 +4,8 @@ use std::pin::Pin;
 use chrono::{DateTime, Utc};
 use rc_shared::{
     NotificationRequestV1, CONTRACT_VERSION_V1, EVENT_TYPE_AVAILABILITY_REQUESTED,
-    EVENT_TYPE_COLLECTION_RECORDED, EVENT_TYPE_RETURN_RECORDED,
+    EVENT_TYPE_COLLECTION_RECORDED, EVENT_TYPE_OVERDUE_REMINDER, EVENT_TYPE_RESERVATION_CREATED,
+    EVENT_TYPE_RETURN_RECORDED,
 };
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -222,6 +223,58 @@ pub trait QueuePublisherPort: Send + Sync {
     ) -> BoxFuture<'_, Result<(), ApplicationError>>;
 }
 
+/// Helper to construct the outbox event produced when a borrower creates a reservation.
+#[allow(clippy::too_many_arguments)]
+pub fn build_reservation_outbox_event(
+    reservation_id: Uuid,
+    recipient: &str,
+    device_model: &str,
+    start_at: DateTime<Utc>,
+    due_at: DateTime<Utc>,
+    occurred_at: DateTime<Utc>,
+    correlation_id: &str,
+) -> NotificationRequestV1 {
+    let event_id = deterministic_event_id(&format!("reserve:{reservation_id}"), recipient);
+    NotificationRequestV1 {
+        event_id,
+        event_type: EVENT_TYPE_RESERVATION_CREATED.to_string(),
+        version: CONTRACT_VERSION_V1,
+        occurred_at,
+        correlation_id: correlation_id.to_string(),
+        recipient: recipient.to_string(),
+        device_model: device_model.to_string(),
+        reservation_id: Some(reservation_id.to_string()),
+        start_at: Some(start_at),
+        due_at: Some(due_at),
+        synthetic_probe: None,
+    }
+}
+
+/// Helper to construct the outbox event produced when a collected reservation becomes overdue.
+pub fn build_overdue_reminder_outbox_event(
+    reservation_id: Uuid,
+    recipient: &str,
+    device_model: &str,
+    due_at: DateTime<Utc>,
+    occurred_at: DateTime<Utc>,
+    correlation_id: &str,
+) -> NotificationRequestV1 {
+    let event_id = deterministic_event_id(&format!("overdue:{reservation_id}"), recipient);
+    NotificationRequestV1 {
+        event_id,
+        event_type: EVENT_TYPE_OVERDUE_REMINDER.to_string(),
+        version: CONTRACT_VERSION_V1,
+        occurred_at,
+        correlation_id: correlation_id.to_string(),
+        recipient: recipient.to_string(),
+        device_model: device_model.to_string(),
+        reservation_id: Some(reservation_id.to_string()),
+        start_at: None,
+        due_at: Some(due_at),
+        synthetic_probe: None,
+    }
+}
+
 /// Helper to construct the outbox events produced when staff records a collection.
 pub fn build_collection_outbox_event(
     reservation_id: Uuid,
@@ -239,6 +292,9 @@ pub fn build_collection_outbox_event(
         correlation_id: correlation_id.to_string(),
         recipient: recipient.to_string(),
         device_model: device_model.to_string(),
+        reservation_id: Some(reservation_id.to_string()),
+        start_at: None,
+        due_at: None,
         synthetic_probe: None,
     }
 }
@@ -262,6 +318,9 @@ pub fn build_availability_outbox_events(
             correlation_id: correlation_id.to_string(),
             recipient: subscriber.clone(),
             device_model: device_model.to_string(),
+            reservation_id: None,
+            start_at: None,
+            due_at: None,
             synthetic_probe: None,
         })
         .collect()
@@ -286,6 +345,9 @@ pub fn build_return_outbox_events(
         correlation_id: correlation_id.to_string(),
         recipient: borrower_email.to_string(),
         device_model: device_model.to_string(),
+        reservation_id: Some(reservation_id.to_string()),
+        start_at: None,
+        due_at: None,
         synthetic_probe: None,
     });
     events.extend(build_availability_outbox_events(
@@ -604,6 +666,7 @@ impl<S: LoanStorePort> LoanRepositoryPort for S {
                         .available_unit_for_window(model_id.clone(), start_at, due_at, is_immediate)
                         .await?
                         .ok_or_else(|| DomainError::NoAvailableUnits(model_id.clone()))?;
+                    let student_email = actor.email.clone();
                     tx.insert_reservation(
                         Reservation {
                             reservation_id: id,
@@ -622,6 +685,16 @@ impl<S: LoanStorePort> LoanRepositoryPort for S {
                         is_immediate,
                     )
                     .await?;
+                    let event = build_reservation_outbox_event(
+                        id,
+                        &student_email,
+                        &model.name,
+                        start_at,
+                        due_at,
+                        now,
+                        &correlation_id,
+                    );
+                    tx.append_outbox(vec![event]).await?;
                     Ok(ReservationReceipt {
                         reservation_id: id,
                         model_id,
@@ -693,13 +766,14 @@ impl<S: LoanStorePort> LoanRepositoryPort for S {
                 Box::pin(async move {
                     let (model, mut reservation) = tx.lock_reservation(reservation_id).await?;
                     reservation.collect(now)?;
-                    let event = build_collection_outbox_event(
+                    let mut event = build_collection_outbox_event(
                         reservation_id,
                         &reservation.student_email,
                         &model.name,
                         now,
                         &correlation_id,
                     );
+                    event.due_at = Some(reservation.due_at);
                     let receipt = CollectionReceipt {
                         reservation_id,
                         unit_id: reservation.unit_id.clone(),

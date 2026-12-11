@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use native_tls::TlsConnector;
 use postgres_native_tls::MakeTlsConnector;
 use rc_shared::{ManagedIdentityTokenProvider, NotificationRequestV1};
@@ -219,10 +219,18 @@ impl PostgresAdapter {
             tx.execute("INSERT INTO loan.schema_migrations(version) VALUES ('0005_scheduled_reservations')", &[]).await.map_err(pg_error)?;
         }
 
+        if tx.query_opt("SELECT version FROM loan.schema_migrations WHERE version = '0006_overdue_reminders'", &[]).await.map_err(pg_error)?.is_none() {
+            tx.batch_execute(include_str!("../migrations/0006_overdue_reminders.sql")).await.map_err(pg_error)?;
+            tx.execute("INSERT INTO loan.schema_migrations(version) VALUES ('0006_overdue_reminders')", &[]).await.map_err(pg_error)?;
+        }
+
         if let Some(ref pub_role) = self.cfg.publisher_role_name {
             let escaped_ident = pub_role.replace('"', "\"\"");
-            let grant_sql =
-                format!("GRANT SELECT, UPDATE ON TABLE loan.outbox_events TO \"{escaped_ident}\";");
+            let grant_sql = format!(
+                "GRANT SELECT, INSERT, UPDATE ON TABLE loan.outbox_events TO \"{escaped_ident}\";\n\
+                 GRANT SELECT, UPDATE ON TABLE loan.reservations TO \"{escaped_ident}\";\n\
+                 GRANT SELECT ON TABLE loan.device_models TO \"{escaped_ident}\";"
+            );
             tx.batch_execute(&grant_sql).await.map_err(|e| {
                 ApplicationError::Persistence(format!("grant publisher outbox rights: {e}"))
             })?;
@@ -257,6 +265,9 @@ impl PostgresAdapter {
             correlation_id: correlation_id.to_string(),
             recipient: "probe-no-email@example.invalid".to_string(),
             device_model: "Dell Latitude 7440".to_string(),
+            reservation_id: None,
+            start_at: None,
+            due_at: None,
             synthetic_probe: Some(true),
         };
         let payload_json =
@@ -279,6 +290,87 @@ impl PostgresAdapter {
             .await
             .map_err(|e| ApplicationError::Persistence(format!("insert synthetic outbox: {e}")))?;
         Ok(())
+    }
+
+    /// Atomically marks collected, overdue reservations as reminded and appends
+    /// `DeviceOverdueReminderRequested` events to `loan.outbox_events`.
+    pub async fn enqueue_overdue_reminders(
+        &self,
+        now: DateTime<Utc>,
+        batch_size: i64,
+    ) -> Result<usize, ApplicationError> {
+        let (mut client, _permit) = self.connect_client().await?;
+        let tx = client
+            .transaction()
+            .await
+            .map_err(|e| ApplicationError::Persistence(format!("begin overdue tx: {e}")))?;
+
+        let rows = tx
+            .query(
+                "SELECT r.reservation_id, r.student_email, m.name, r.due_at, r.correlation_id
+                 FROM loan.reservations r
+                 JOIN loan.device_models m ON m.id = r.model_id
+                 WHERE r.status = 'COLLECTED'
+                   AND r.due_at < $1
+                   AND r.overdue_reminded_at IS NULL
+                 ORDER BY r.due_at ASC
+                 LIMIT $2
+                 FOR UPDATE OF r SKIP LOCKED",
+                &[&now, &batch_size],
+            )
+            .await
+            .map_err(|e| ApplicationError::Persistence(format!("query overdue loans: {e}")))?;
+
+        let mut count = 0usize;
+        for row in rows {
+            let reservation_id: Uuid = row.get(0);
+            let student_email: String = row.get(1);
+            let device_model: String = row.get(2);
+            let due_at: DateTime<Utc> = row.get(3);
+            let correlation_id: String = row.get(4);
+
+            tx.execute(
+                "UPDATE loan.reservations SET overdue_reminded_at = $1 WHERE reservation_id = $2",
+                &[&now, &reservation_id],
+            )
+            .await
+            .map_err(|e| ApplicationError::Persistence(format!("mark overdue reminded: {e}")))?;
+
+            let event = crate::application::build_overdue_reminder_outbox_event(
+                reservation_id,
+                &student_email,
+                &device_model,
+                due_at,
+                now,
+                &correlation_id,
+            );
+            let payload_json = serde_json::to_value(&event)
+                .map_err(|e| ApplicationError::Persistence(e.to_string()))?;
+
+            tx.execute(
+                "INSERT INTO loan.outbox_events (event_id, event_type, contract_version, occurred_at, correlation_id, payload, status)
+                 VALUES ($1, $2, $3, $4, $5, $6, 'PENDING')
+                 ON CONFLICT (event_id) DO NOTHING",
+                &[
+                    &event.event_id,
+                    &event.event_type,
+                    &(event.version as i32),
+                    &event.occurred_at,
+                    &event.correlation_id,
+                    &payload_json,
+                ],
+            )
+            .await
+            .map_err(|e| ApplicationError::Persistence(format!("insert overdue outbox: {e}")))?;
+
+            count += 1;
+        }
+
+        tx.commit()
+            .await
+            .map_err(|e| ApplicationError::Persistence(format!("commit overdue tx: {e}")))?;
+
+        Ok(count)
     }
 
     /// Executes the Phase 3 live PostgreSQL resilience, concurrency, and transactional outbox

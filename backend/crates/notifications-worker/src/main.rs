@@ -3,6 +3,7 @@ pub mod application;
 mod cosmos_tests;
 pub mod domain;
 pub mod infrastructure;
+pub mod templates;
 
 use application::{
     run_consumer_loop, CreateJobOutcome, NotificationJobStorePort, NotificationProcessor,
@@ -104,6 +105,8 @@ async fn run_worker(
         std::env::var("RESEND_SECRET_NAME").unwrap_or_else(|_| "resend-api-key".to_string());
     let from_address = std::env::var("RESEND_FROM_ADDRESS")
         .unwrap_or_else(|_| "Resource Center <noreply@resource.center.example>".to_string());
+    let app_base_url =
+        std::env::var("APP_BASE_URL").unwrap_or_else(|_| "https://maistempo.me".to_string());
     let authorized_recipients: HashSet<String> = std::env::var("RESEND_AUTHORIZED_RECIPIENTS")
         .unwrap_or_default()
         .split(',')
@@ -116,6 +119,7 @@ async fn run_worker(
         keyvault_client,
         secret_name,
         from_address,
+        app_base_url,
         authorized_recipients,
     );
 
@@ -162,6 +166,9 @@ async fn run_verify_isolation(
         correlation_id: format!("corr-{event_id}"),
         recipient: "probe@example.edu".to_string(),
         device_model: "Isolation Probe Device".to_string(),
+        reservation_id: None,
+        start_at: None,
+        due_at: None,
         synthetic_probe: Some(true),
     };
     let doc = NotificationJobDocument::new_claimed(&req, "fake", Utc::now());

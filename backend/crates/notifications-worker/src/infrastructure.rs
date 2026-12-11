@@ -463,6 +463,7 @@ pub struct ConfigurableEmailSender {
     keyvault: Option<KeyVaultSecretClient>,
     secret_name: String,
     from_address: String,
+    app_base_url: String,
     authorized_recipients: HashSet<String>,
     http: reqwest::Client,
 }
@@ -478,6 +479,7 @@ impl ConfigurableEmailSender {
         keyvault: Option<KeyVaultSecretClient>,
         secret_name: String,
         from_address: String,
+        app_base_url: String,
         authorized_recipients: HashSet<String>,
     ) -> Self {
         Self {
@@ -485,6 +487,7 @@ impl ConfigurableEmailSender {
             keyvault,
             secret_name,
             from_address,
+            app_base_url,
             authorized_recipients,
             http: reqwest::Client::builder()
                 .timeout(std::time::Duration::from_secs(30))
@@ -558,17 +561,13 @@ impl EmailDeliveryPort for ConfigurableEmailSender {
             }
         };
 
+        let rendered = crate::templates::render_email(request, &self.app_base_url);
         let payload = serde_json::json!({
             "from": self.from_address,
             "to": [request.recipient],
-            "subject": format!("Campus Device Loan: {} ({})", request.event_type, request.device_model),
-            "text": format!(
-                "Notification {} for device model {} processed.\nEvent ID: {}\nCorrelation ID: {}\n",
-                request.event_type,
-                request.device_model,
-                request.event_id,
-                request.correlation_id
-            )
+            "subject": rendered.subject,
+            "html": rendered.html,
+            "text": rendered.text,
         });
 
         let resp = self

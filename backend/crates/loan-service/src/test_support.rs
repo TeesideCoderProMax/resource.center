@@ -646,7 +646,7 @@ async fn rules_due_dates_roles_ownership_duplicates_and_rollback() {
         let data = store.data.lock().await;
         assert_eq!(data.available, 0);
         assert_eq!(data.subscriptions.len(), 2);
-        assert_eq!(data.outbox.len(), 1);
+        assert_eq!(data.outbox.len(), 2);
     }
     store.data.lock().await.fail_outbox = false;
     let returned = store
@@ -660,7 +660,7 @@ async fn rules_due_dates_roles_ownership_duplicates_and_rollback() {
         .is_err());
     let data = store.data.lock().await;
     assert_eq!(data.available, 1);
-    assert_eq!(data.outbox.len(), 4);
+    assert_eq!(data.outbox.len(), 5);
     for event in &data.outbox {
         event.validate().unwrap();
     }

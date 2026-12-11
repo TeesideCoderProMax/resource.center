@@ -23,12 +23,20 @@ pub struct NotificationRequestV1 {
     pub recipient: String,
     pub device_model: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reservation_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_at: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub due_at: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub synthetic_probe: Option<bool>,
 }
 
 pub const EVENT_TYPE_AVAILABILITY_REQUESTED: &str = "DeviceAvailabilityNotificationRequested";
+pub const EVENT_TYPE_RESERVATION_CREATED: &str = "DeviceReservationConfirmationRequested";
 pub const EVENT_TYPE_COLLECTION_RECORDED: &str = "DeviceCollectionConfirmationRequested";
 pub const EVENT_TYPE_RETURN_RECORDED: &str = "DeviceReturnConfirmationRequested";
+pub const EVENT_TYPE_OVERDUE_REMINDER: &str = "DeviceOverdueReminderRequested";
 pub const CONTRACT_VERSION_V1: u32 = 1;
 
 #[derive(Debug, Error)]
@@ -48,8 +56,10 @@ impl NotificationRequestV1 {
         }
         match self.event_type.as_str() {
             EVENT_TYPE_AVAILABILITY_REQUESTED
+            | EVENT_TYPE_RESERVATION_CREATED
             | EVENT_TYPE_COLLECTION_RECORDED
-            | EVENT_TYPE_RETURN_RECORDED => {}
+            | EVENT_TYPE_RETURN_RECORDED
+            | EVENT_TYPE_OVERDUE_REMINDER => {}
             other => {
                 return Err(ContractValidationError::UnsupportedEventType(
                     other.to_string(),
@@ -273,10 +283,37 @@ mod tests {
             correlation_id: "corr-456".to_string(),
             recipient: "student@example.edu".to_string(),
             device_model: "Dell Latitude 7440".to_string(),
+            reservation_id: None,
+            start_at: None,
+            due_at: None,
             synthetic_probe: Some(true),
         };
         assert!(req.validate().is_ok());
         assert_eq!(req.redacted_recipient(), "s***@example.edu");
+    }
+
+    #[test]
+    fn validates_reservation_and_overdue_event_types() {
+        let now = Utc::now();
+        for event_type in [EVENT_TYPE_RESERVATION_CREATED, EVENT_TYPE_OVERDUE_REMINDER] {
+            let req = NotificationRequestV1 {
+                event_id: "evt-456".to_string(),
+                event_type: event_type.to_string(),
+                version: 1,
+                occurred_at: now,
+                correlation_id: "corr-789".to_string(),
+                recipient: "student@example.edu".to_string(),
+                device_model: "MacBook Air M3".to_string(),
+                reservation_id: Some("res-1".to_string()),
+                start_at: Some(now),
+                due_at: Some(now),
+                synthetic_probe: None,
+            };
+            assert!(req.validate().is_ok());
+            let json = serde_json::to_string(&req).unwrap();
+            let roundtrip: NotificationRequestV1 = serde_json::from_str(&json).unwrap();
+            assert_eq!(roundtrip, req);
+        }
     }
 
     #[test]
@@ -289,6 +326,9 @@ mod tests {
             correlation_id: "corr-456".to_string(),
             recipient: "student@example.edu".to_string(),
             device_model: "Dell Latitude 7440".to_string(),
+            reservation_id: None,
+            start_at: None,
+            due_at: None,
             synthetic_probe: None,
         };
         assert!(matches!(

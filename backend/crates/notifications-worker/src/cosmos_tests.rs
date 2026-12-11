@@ -29,6 +29,9 @@ async fn real_cosmos_claim_renew_finalize_conflicts() {
         occurred_at: Utc::now(),
         recipient: "synthetic@example.invalid".into(),
         device_model: "Synthetic".into(),
+        reservation_id: None,
+        start_at: None,
+        due_at: None,
         synthetic_probe: Some(true),
     };
     let candidate = NotificationJobDocument::new_claimed(&req, "fake", Utc::now());

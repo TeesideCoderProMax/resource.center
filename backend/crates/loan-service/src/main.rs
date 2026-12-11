@@ -72,12 +72,18 @@ async fn run_mode(mode: &str) -> Result<(), String> {
             let publisher = ServiceBusRestPublisher::new(namespace, queue, token_provider)
                 .map_err(|e| e.to_string())?;
 
+            let overdue_enqueued_count = pg_adapter
+                .enqueue_overdue_reminders(chrono::Utc::now(), batch_size)
+                .await
+                .map_err(|e| e.to_string())?;
+
             let summary =
                 run_outbox_publish_batch(&pg_adapter, &publisher, batch_size, lease_seconds)
                     .await
                     .map_err(|e| e.to_string())?;
 
             tracing::info!(
+                overdue_enqueued_count = overdue_enqueued_count,
                 claimed_count = summary.claimed_count,
                 published_count = summary.published_count,
                 failed_count = summary.failed_count,

@@ -669,6 +669,9 @@ mod tests {
             correlation_id: "corr-test-1".to_string(),
             recipient: "student@example.edu".to_string(),
             device_model: "Surface Pro 10".to_string(),
+            reservation_id: None,
+            start_at: None,
+            due_at: None,
             synthetic_probe: Some(true),
         }
     }
