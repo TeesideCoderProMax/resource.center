@@ -39,7 +39,7 @@ describe("DeviceDetail future-date calendar scheduling", () => {
 
     render(<DeviceDetail item={ITEM} canAct signInHref={null} />);
 
-    const status = await screen.findByRole("status");
+    const status = await screen.findByTestId("cal-availability-status");
     await waitFor(() => {
       expect(status.className).toContain("cal-status-ok");
       expect(status.textContent).toContain("Available for");
@@ -67,7 +67,7 @@ describe("DeviceDetail future-date calendar scheduling", () => {
 
     render(<DeviceDetail item={ITEM} canAct signInHref={null} />);
 
-    const status = await screen.findByRole("status");
+    const status = await screen.findByTestId("cal-availability-status");
     await waitFor(() => {
       expect(status.className).toContain("cal-status-err");
       expect(status.textContent).toContain("Please check other dates");

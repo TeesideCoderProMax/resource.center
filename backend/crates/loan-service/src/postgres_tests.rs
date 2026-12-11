@@ -587,7 +587,7 @@ async fn postgres_tests_staff_inventory_crud_and_maintenance() {
                 name: "PG Test Camera".into(),
                 category: "Camera".into(),
                 description: "PostgreSQL inventory test camera".into(),
-                loan_duration_days: 7,
+                loan_duration_days: 2,
                 image_url: "/catalogue/canon-eos-r50.webp".into(),
                 image_alt: "PG Test Camera".into(),
                 specifications: vec![crate::domain::DeviceSpecification {

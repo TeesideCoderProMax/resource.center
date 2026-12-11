@@ -98,7 +98,7 @@ function LoanCalendar({
         <span className="muted small">Select a start date (up to 2 days max).</span>
       </p>
       <div
-        role="status"
+        data-testid="cal-availability-status"
         aria-live="polite"
         className={`cal-status ${
           availability.status === "checking"
