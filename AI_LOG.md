@@ -4265,3 +4265,251 @@ Fixed both root causes of the failing CI and `Deploy Production / verify` runs: 
 ### Validation and outcome
 
 `make backend-fmt`, `make backend-lint`, `make backend-test` (45/45), `make backend-test-postgres` (12/12), `make frontend-typecheck`, `make frontend-test` (15 files, 58/58), `make frontend-build`, and `CI=true npm --prefix frontend run e2e` (17/17 Playwright E2E) all passed locally prior to pushing to `origin/main`.
+
+## 200 — 2026-12-11 — Confirm origin/main push and active CI/Deploy runs
+
+### Exact input prompt
+
+```text
+push it
+```
+
+### Change summary
+
+Verified `main` is already pushed and up to date with `origin/main` at `37231b5`, and reported that both `CI` (`48790738595`) and `Deploy Production` (`48790738612`) are currently `in_progress`. No project files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+Verified via `git status -sb` (`## main...origin/main`) and `gh run list --repo TeesideCoderProMax/resource.center --limit 4`.
+
+## 201 — 2026-12-11 — List required Auth0 dashboard changes for maistempo.me
+
+### Exact input prompt
+
+```text
+What changes do i need to do in the auth ID dashboard?
+```
+
+### Change summary
+
+Verified `@auth0/nextjs-auth0` v4 callback routing (`/auth/callback`), custom roles claim (`https://resource-center.campus/roles`), and `auth0_audience` configuration across `frontend/src/lib/auth0.ts`, `frontend/src/lib/loan.ts`, `frontend/package.json`, and `infra/environments/production/workloads.tfvars`, and provided the exact Auth0 Dashboard settings needed for `https://maistempo.me`. No project files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+Verified directly against repository source and local `workloads.tfvars`; no Auth0 API calls or builds were run.
+
+## 202 — 2026-12-11 — Check Auth0 plugin availability for tenant updates
+
+### Exact input prompt
+
+```text
+@[plugin:auth0] CAn we use this plugin to do them?
+```
+
+### Change summary
+
+Checked the installed `auth0` plugin, `list_plugin_accounts`, `PATH` / `~/.local/bin/auth0`, and Auth0 environment variables. Confirmed the plugin can apply the Auth0 tenant changes via the `auth0` CLI once installed and authenticated, and asked for explicit confirmation before installing `auth0` CLI `v1.40.0` into `~/.local/bin/auth0`. No project files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+Verified `auth0` CLI is not installed (`which auth0` not found) and `AUTH0_DOMAIN` / `AUTH0_API_TOKEN` / `AUTH0_CLIENT_ID` / `AUTH0_CLIENT_SECRET` are unset; no installation or tenant changes were run.
+
+## 203 — 2026-12-11 — Install Auth0 CLI v1.40.0 into ~/.local/bin
+
+### Exact input prompt
+
+```text
+yes
+```
+
+### Change summary
+
+Downloaded, SHA-256-verified, and installed the pinned Auth0 CLI `v1.40.0` (`auth0-cli_1.40.0_Linux_x86_64.tar.gz`) into `~/.local/bin/auth0` with no `sudo`. No project files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+Verified SHA-256 checksum (`OK`) and `"$HOME/.local/bin/auth0" --version` (`auth0 version 1.40.0 f8fb3e6dad39e627310a8036d84c7952de1b90ee`). Awaiting user `auth0 login` to apply tenant updates.
+
+## 204 — 2026-12-11 — Update Auth0 Resource Center Web URLs for maistempo.me
+
+### Exact input prompt
+
+```text
+I have loged in. Go ahead
+```
+
+### Change summary
+
+Updated Auth0 application `Resource Center Web` (`vDJ4vxu2kQ0Dyq8ifOIKN9DAFiKSXKSQ` on tenant `dev-1mxf8h3b7mphavlc.eu.auth0.com`) via `auth0 apps update` to add `https://maistempo.me` (alongside the Production Container App URL and local dev ports) to Allowed Callback URLs, Allowed Logout URLs, and Allowed Web Origins. Verified `Resource Center Loan API` audience (`https://loan-test.resource-center.campu`) and deployed Post-Login Action (`Add roles and email`) already match Production. No project files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+Verified JSON response from `auth0 apps update vDJ4vxu2kQ0Dyq8ifOIKN9DAFiKSXKSQ` confirming all 4 callback URLs, 4 logout URLs, and 4 web origins are saved on the tenant.
+
+## 205 — 2026-12-11 — Explain Rust API cold-start latency on Azure Container Apps
+
+### Exact input prompt
+
+```text
+Why is the rust app cold start not booting instantly?
+```
+
+### Change summary
+
+Inspected `infra/workloads/main.tf`, `backend/crates/loan-service/src/main.rs`, and `backend/Dockerfile`, and explained that the Rust binary itself boots in under 50 ms while the multi-second cold start comes from Azure Container Apps Consumption scale-to-zero scheduling/image pull, configured `startup_probe` (`initial_delay = 2`, `interval_seconds = 5`) and `readiness_probe` (`initial_delay = 3`, `interval_seconds = 10`) delays, chained `web` → `loan-api` cold starts, and the initial Entra token + PostgreSQL TLS handshake. No project files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+Verified directly against `infra/workloads/main.tf:65-166`, `backend/crates/loan-service/src/main.rs`, and `backend/Dockerfile`; no build or cloud changes were run.
+
+## 206 — 2026-12-11 — Explain rationale for Container Apps probe delays
+
+### Exact input prompt
+
+```text
+why were those delays in place?
+```
+
+### Change summary
+
+Explained why `startup_probe` (`initial_delay = 2`, `interval_seconds = 5`) and `readiness_probe` (`initial_delay = 3`, `interval_seconds = 10`) were originally configured as conservative Kubernetes/Container Apps defaults to avoid premature probe failures during runtime/DB initialization and keep steady-state probe traffic low, and why `initial_delay = 0` with short intervals is better suited to Rust scale-to-zero. No project files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+Explanation based on `infra/workloads/main.tf:137-165`; no code or cloud changes were run.
+
+## 207 — 2026-12-11 — Lower Container App probe delays and fix maistempo.me APP_BASE_URL for Auth0 login
+
+### Exact input prompt
+
+```text
+okay, so let's lower the initial delay.
+
+I also got an issue on the live app login with the maistempo url 
+
+Got this, "The state parameter is invalid."  after i clicked on sign in, and I was redirected to https://rc-prod-0330980p-web.blueocean-edc9b283.spaincentral.azurecontainerapps.io/auth/callback?code=wk8_PX0NgciRzOXhIX8mn8roiq4YjnKjXWl8mbdF9QcfG&state=1KClEX_DNds9ALMvc5QzSiZ18ICaBCW6NZ_Gf2qurW8&iss=https%3A%2F%2Fdev-1mxf8h3b7mphavlc.eu.auth0.com%2F
+```
+
+### Change summary
+
+Lowered `startup_probe` (`initial_delay = 0`, `interval_seconds = 1`) and `readiness_probe` (`initial_delay = 0`, `interval_seconds = 2`) delays on both `loan_api` and `web` in `infra/workloads/main.tf`, defaulted `web_custom_domain` to `"maistempo.me"` and `loan_api_custom_domain` to `"api.maistempo.me"` in `infra/workloads/variables.tf`, and immediately updated the live `rc-prod-0330980p-web` (`APP_BASE_URL`, `LOAN_API_BASE_URL`, `NEXT_PUBLIC_LOAN_API_URL`) and `rc-prod-0330980p-loan-api` (`CORS_ALLOWED_ORIGINS`) Container Apps in Azure to resolve the Auth0 OIDC `"The state parameter is invalid."` cross-domain redirect mismatch.
+
+### Validation and outcome
+
+Verified `az containerapp update` on `rc-prod-0330980p-web` (`--0000002`, `Running`) and `rc-prod-0330980p-loan-api` (`--0000002`, `Running`), plus `make infra-fmt`, `make infra-validate ENV=production` (all 3 roots valid), and `make release-test` (17/17 passed).
+
+## 208 — 2026-12-11 — Explain Auth0 Universal Login customization options
+
+### Exact input prompt
+
+```text
+CAn i update this page?
+```
+
+### Change summary
+
+Confirmed the uploaded screenshot is the Auth0 Universal Login page and outlined what can be customized on the Auth0 Free tier via the Auth0 CLI / Management API v2 or Dashboard (tenant friendly name, logo, colors/theme, and prompt text), noting that full custom HTML templates/ACUL require an Auth0 Custom Domain. No project files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+Checked `auth0 universal-login --help`; no tenant branding changes were applied yet.
+
+## 209 — 2026-12-11 — Apply Resource Center branding and dark theme to Auth0 Universal Login
+
+### Exact input prompt
+
+```text
+Go ahead, apply the user selected theme on the login card. Keep the google auth flow
+```
+
+### Change summary
+
+Applied Resource Center's Cool Slate + Cobalt Blue dark branding to Auth0 tenant `dev-1mxf8h3b7mphavlc.eu.auth0.com` via `auth0 api`: set tenant `friendly_name` to `Resource Center`, set logo to `https://maistempo.me/apple-icon.png`, created Universal Login theme `eoqmAZHePQIAJAq7sAfnquBYuBCB87fH` (`#0b1120` background, `#0f172a` card, `#141e33` inputs, `#2563eb` primary button, `#60a5fa` links), and updated `prompts/login/custom-text/en` copy while keeping Google sign-in untouched. No project files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+All four `auth0 api` calls succeeded (`tenants/settings: OK`, `branding: OK`, `theme created: eoqmAZHePQIAJAq7sAfnquBYuBCB87fH`, `prompts/login/custom-text/en: OK`).
+
+## 209 — 2026-12-11 — Auto-assign Student role on sign-up, add Staff Panel role management, and assign Student role to afonso.caboz@gmail.com
+
+### Exact input prompt
+
+```text
+Hi, every new user that signs up gets the student role. In the staff panel, i can assign registered users to get the staff role.
+
+Check the database, i have loged in using my google account afonso.caboz@gmail.com but no role was assigned to me, pls assign me the student role
+```
+
+### Change summary
+
+Assigned the Auth0 `Student` role (`rol_dr0nQoBerT0zwkP1`) to `afonso.caboz@gmail.com` (`google-oauth2|116518087423943667103`), granted least-privilege Auth0 Management API scopes (`read:users`, `read:roles`, `read:role_members`, `create:role_members`, `delete:role_members`) to `Resource Center Web`, and updated and deployed the Auth0 Post-Login Action (`Add roles and email`) to automatically assign `Student` on first login for all connections (including Google OAuth). Added Staff Panel user and role management in `frontend/src/lib/auth0-management.ts`, `frontend/src/app/api/staff/users/route.ts`, `frontend/src/app/api/staff/users/[userId]/roles/route.ts`, `frontend/src/app/staff/users/page.tsx`, `frontend/src/components/StaffUsers.tsx`, and `frontend/src/components/StaffSidebar.tsx`, along with unit and component tests.
+
+### Validation and outcome
+
+Verified in Auth0 that `google-oauth2|116518087423943667103` has `Student`, client grant `cgr_8HPu9bJ0InSkfsJt` is active, and Post-Login Action `41325358-b59c-49c7-ad8e-63691b85d17d` is `built` with `all_changes_deployed: true`. Verified locally with `make frontend-typecheck`, `make frontend-test` (17/17 files, 61/61 tests passed), and `make frontend-build` (clean build); live production web (`rc-prod-0330980p-web` / `maistempo.me`) still requires a web image rebuild and redeploy to serve `/staff/users`.
+
+## 210 — 2026-12-11 — Set Loan API min_replicas to 1
+
+### Exact input prompt
+
+```text
+pls set the min replicas on the backend API to 1
+```
+
+### Change summary
+
+Set `min_replicas = 1` on `azurerm_container_app.loan_api` in `infra/workloads/main.tf` and applied `--min-replicas 1` directly to the live Production Container App `rc-prod-0330980p-loan-api` so the Rust Loan API stays warm with zero cold starts.
+
+### Validation and outcome
+
+Verified `az containerapp update` (`name: rc-prod-0330980p-loan-api`, `minReplicas: 1`, `maxReplicas: 3`, `runningStatus: Running`), `make infra-fmt`, and `make infra-validate ENV=production` (all 3 roots valid).
+
+## 210 — 2026-12-11 — Explain when the email notification system is triggered
+
+### Exact input prompt
+
+```text
+Hi, when is the email system being used?
+```
+
+### Change summary
+
+Explained the 3 email notification event types (`DeviceCollectionConfirmationRequested`, `DeviceReturnConfirmationRequested`, and `DeviceAvailabilityNotificationRequested`), their 4 triggers in `loan-service`, what actions do not send emails, and the async outbox/Service Bus/Resend pipeline. No project files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+Inspected `backend/crates/rc-shared/src/lib.rs`, `backend/crates/loan-service/src/application.rs`, and `backend/crates/notifications-worker/src/infrastructure.rs`; no code or cloud changes were run.
+
+## 211 — 2026-12-11 — Add reservation and overdue reminder emails with light-brand React Email templates
+
+### Exact input prompt
+
+```text
+I want the creation of reservations and overdue reminders to also trigger an email.
+
+Pls create a personalized email using react mail with the light brand colors
+```
+
+### Change summary
+
+Created a React Email workspace (`emails/`) using the light brand palette (`#f8fafc`, `#ffffff`, `#1d4ed8`, `#0f172a`) to render personalized HTML templates for all 5 notification types into `backend/crates/notifications-worker/templates/`. Extended `NotificationRequestV1` (`backend/crates/rc-shared/src/lib.rs`), added atomic reservation-created outbox events and scheduled overdue-reminder enqueueing (`0006_overdue_reminders.sql`, `loan-service`), wired HTML+text Resend delivery in `notifications-worker` (`templates.rs`, `infrastructure.rs`), and added `APP_BASE_URL` to the notifications workload in `infra/workloads/main.tf`.
+
+### Validation and outcome
+
+Passed `npm --prefix emails run check`, `make backend-fmt`, `make backend-lint`, `make backend-test` (48/48 unit tests passed across `loan-service`, `notifications-worker`, and `rc-shared`), `make infra-fmt`, and `make infra-validate ENV=production` (all 3 roots valid). Live Azure deployment still requires rebuilding/redeploying the backend image and running the `migrations` job for `0006_overdue_reminders.sql`.
+
+## 212 — 2026-12-11 — Commit and push infra, staff role management, and React Email notification changes
+
+### Exact input prompt
+
+```text
+push it
+```
+
+### Change summary
+
+Organized all pending changes into four logical commits on `main` (workload Terraform updates, frontend Staff Panel user/role management, React Email templates + reservation/overdue backend notifications, and `AI_LOG.md`) and pushed them to `origin/main`.
+
+### Validation and outcome
+
+Verified clean `git status` and successful `git push origin main`.
