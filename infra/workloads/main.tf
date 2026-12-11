@@ -62,7 +62,7 @@ resource "azurerm_container_app" "loan_api" {
   }
 
   template {
-    min_replicas = 0
+    min_replicas = 1
     max_replicas = 3
 
     http_scale_rule {
@@ -138,10 +138,10 @@ resource "azurerm_container_app" "loan_api" {
         transport               = "HTTP"
         port                    = 8080
         path                    = "/health/startup"
-        initial_delay           = 2
-        interval_seconds        = 5
+        initial_delay           = 0
+        interval_seconds        = 1
         timeout                 = 3
-        failure_count_threshold = 12
+        failure_count_threshold = 20
       }
 
       liveness_probe {
@@ -158,10 +158,10 @@ resource "azurerm_container_app" "loan_api" {
         transport               = "HTTP"
         port                    = 8080
         path                    = "/health/ready"
-        initial_delay           = 3
-        interval_seconds        = 10
+        initial_delay           = 0
+        interval_seconds        = 2
         timeout                 = 5
-        failure_count_threshold = 3
+        failure_count_threshold = 5
       }
     }
   }
@@ -277,10 +277,10 @@ resource "azurerm_container_app" "web" {
         transport               = "HTTP"
         port                    = 3000
         path                    = "/api/health"
-        initial_delay           = 2
-        interval_seconds        = 5
+        initial_delay           = 0
+        interval_seconds        = 1
         timeout                 = 3
-        failure_count_threshold = 12
+        failure_count_threshold = 20
       }
 
       liveness_probe {
@@ -297,10 +297,10 @@ resource "azurerm_container_app" "web" {
         transport               = "HTTP"
         port                    = 3000
         path                    = "/api/ready"
-        initial_delay           = 3
-        interval_seconds        = 10
+        initial_delay           = 0
+        interval_seconds        = 2
         timeout                 = 3
-        failure_count_threshold = 3
+        failure_count_threshold = 5
       }
     }
   }
@@ -544,6 +544,10 @@ resource "azurerm_container_app" "notifications" {
       env {
         name  = "RESEND_FROM_ADDRESS"
         value = var.resend_from_address
+      }
+      env {
+        name  = "APP_BASE_URL"
+        value = local.web_base_url
       }
       env {
         name  = "RESEND_AUTHORIZED_RECIPIENTS"

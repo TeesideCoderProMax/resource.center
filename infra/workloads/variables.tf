@@ -136,13 +136,13 @@ variable "alert_notification_email" {
 variable "web_custom_domain" {
   description = "Optional custom hostname for the Next.js web frontend (e.g. maistempo.me)."
   type        = string
-  default     = ""
+  default     = "maistempo.me"
 }
 
 variable "loan_api_custom_domain" {
   description = "Optional custom hostname for the Loan API (e.g. api.maistempo.me)."
   type        = string
-  default     = ""
+  default     = "api.maistempo.me"
 }
 
 variable "resend_from_address" {
