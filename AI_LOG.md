@@ -4245,3 +4245,23 @@ Organized all pending changes on `main` into five logical commits (Loan 2-day ma
 ### Validation and outcome
 
 All prior verification suites (`make backend-fmt`, `make backend-lint`, `make backend-test`, `make frontend-typecheck`, `make frontend-test`, `make frontend-build`, `make catalogue-check`, `make release-test`, `make infra-fmt`, `make infra-validate ENV=production`) passed prior to committing; verified clean working tree and push to `origin/main`.
+
+## 199 — 2026-12-11 — Fix CI failures in postgres_tests and Playwright E2E status role
+
+### Exact input prompt
+
+```text
+The push was made but these three CI jobs are failing. 
+
+CI / Next.js Frontend (typecheck, unit, build, audit, E2E) (push) Failing after 1m[Details](https://github.com/TeesideCoderProMax/resource.center/actions/runs/48626803332/job/149439640662)
+CI / Rust Backend (fmt, clippy, test) (push) Failing after 1m[Details](https://github.com/TeesideCoderProMax/resource.center/actions/runs/48626803332/job/149439640130)
+Deploy Production / verify (push) Failing after 4m
+```
+
+### Change summary
+
+Fixed both root causes of the failing CI and `Deploy Production / verify` runs: updated `loan_duration_days` from `7` to `2` in `postgres_tests_staff_inventory_crud_and_maintenance` (`backend/crates/loan-service/src/postgres_tests.rs`), and replaced `role="status"` with `data-testid="cal-availability-status"` (keeping `aria-live="polite"`) on the calendar availability bar in `frontend/src/app/devices/[id]/DeviceDetail.tsx` (and `DeviceDetail.test.tsx`) to eliminate the Playwright strict-mode collision with `Notice`'s `role="status"`. Committed and pushed to `origin/main`.
+
+### Validation and outcome
+
+`make backend-fmt`, `make backend-lint`, `make backend-test` (45/45), `make backend-test-postgres` (12/12), `make frontend-typecheck`, `make frontend-test` (15 files, 58/58), `make frontend-build`, and `CI=true npm --prefix frontend run e2e` (17/17 Playwright E2E) all passed locally prior to pushing to `origin/main`.
