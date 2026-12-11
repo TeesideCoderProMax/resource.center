@@ -4513,3 +4513,38 @@ Organized all pending changes into four logical commits on `main` (workload Terr
 ### Validation and outcome
 
 Verified clean `git status` and successful `git push origin main`.
+
+## 211 — 2026-12-11 — Switch Auth0 Universal Login theme to Resource Center light mode
+
+### Exact input prompt
+
+```text
+Also set the theme color to the light mode instead
+```
+
+### Change summary
+
+Switched Auth0 Universal Login branding and theme `eoqmAZHePQIAJAq7sAfnquBYuBCB87fH` on tenant `dev-1mxf8h3b7mphavlc.eu.auth0.com` to Resource Center's Light Mode Cool Slate + Cobalt Blue palette (`#f8fafc` page background, `#ffffff` card/inputs, `#1d4ed8` primary button, `#0f172a` text, `#cbd5e1` borders, Google sign-in preserved). No project files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+Verified `auth0 api patch branding` (`OK`) and `auth0 api patch branding/themes/eoqmAZHePQIAJAq7sAfnquBYuBCB87fH` (`bg: #f8fafc`, `card: #ffffff`, `primary: #1d4ed8`).
+
+## 212 — 2026-12-11 — Update postgres_tests outbox counts for reservation confirmation event
+
+### Exact input prompt
+
+```text
+This jobs failed:
+
+CI / Rust Backend (fmt, clippy, test) (push) Failing after 1m[Details](https://github.com/TeesideCoderProMax/resource.center/actions/runs/48808352590/job/150064800221)
+Deploy Production / verify (push) Failing after 2m
+```
+
+### Change summary
+
+Updated the three outbox-count assertions in `postgres_tests_migrations_transactions_contention_and_recovery` (`backend/crates/loan-service/src/postgres_tests.rs`, lines 112, 135, 154: `0->1`, `1->2`, `4->5`) to account for the reservation confirmation outbox row added in `39a099f`. Committed and pushed to `origin/main`.
+
+### Validation and outcome
+
+`make backend-fmt`, `make backend-lint`, `make backend-test` (48/48 workspace unit tests), and `make backend-test-postgres` (12/12 real PostgreSQL integration tests) all passed prior to pushing to `origin/main`.
