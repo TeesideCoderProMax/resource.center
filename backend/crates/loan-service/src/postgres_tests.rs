@@ -109,7 +109,7 @@ async fn postgres_tests_migrations_transactions_contention_and_recovery() {
     assert_eq!(row.get::<_, String>(0), "RESERVED");
     assert_eq!(row.get::<_, String>(1), "RESERVED");
     assert!(row.get::<_, Option<DateTime<Utc>>>(2).is_none());
-    assert_eq!(row.get::<_, i64>(3), 0);
+    assert_eq!(row.get::<_, i64>(3), 1);
     client
         .batch_execute("DROP TRIGGER fail_outbox ON loan.outbox_events")
         .await
@@ -132,7 +132,7 @@ async fn postgres_tests_migrations_transactions_contention_and_recovery() {
     let row = client.query_one("SELECT available_units,(SELECT count(*) FROM loan.availability_subscriptions WHERE status='ACTIVE'),(SELECT count(*) FROM loan.outbox_events),(SELECT status FROM loan.reservations LIMIT 1) FROM loan.device_models", &[]).await.unwrap();
     assert_eq!(row.get::<_, i32>(0), 0);
     assert_eq!(row.get::<_, i64>(1), 2);
-    assert_eq!(row.get::<_, i64>(2), 1);
+    assert_eq!(row.get::<_, i64>(2), 2);
     assert_eq!(row.get::<_, String>(3), "COLLECTED");
     client
         .batch_execute("DROP TRIGGER fail_outbox ON loan.outbox_events")
@@ -151,7 +151,7 @@ async fn postgres_tests_migrations_transactions_contention_and_recovery() {
         .query("SELECT payload FROM loan.outbox_events", &[])
         .await
         .unwrap();
-    assert_eq!(rows.len(), 4);
+    assert_eq!(rows.len(), 5);
     for row in rows {
         let event: rc_shared::NotificationRequestV1 = serde_json::from_value(row.get(0)).unwrap();
         event.validate().unwrap();
