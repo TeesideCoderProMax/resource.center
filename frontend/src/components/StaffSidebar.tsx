@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Icon } from "./Icon";
 
-export type StaffPage = "dashboard" | "inventory";
+export type StaffPage = "dashboard" | "inventory" | "users";
 
 export function StaffSidebar({
   activePage,
@@ -13,6 +13,7 @@ export function StaffSidebar({
   queueCount = 0,
   overdueCount = 0,
   inventoryCount,
+  userCount,
 }: {
   activePage: StaffPage;
   activeSection?: string;
@@ -20,6 +21,7 @@ export function StaffSidebar({
   queueCount?: number;
   overdueCount?: number;
   inventoryCount?: number;
+  userCount?: number;
 }) {
   const [dashboardOpen, setDashboardOpen] = useState(activePage === "dashboard");
 
@@ -106,6 +108,17 @@ export function StaffSidebar({
             <Icon name="box" />
             <span>Inventory</span>
             {typeof inventoryCount === "number" && <span className="count">{inventoryCount}</span>}
+          </Link>
+        </li>
+        <li>
+          <Link
+            href="/staff/users"
+            className="side-link"
+            aria-current={activePage === "users" ? "page" : undefined}
+          >
+            <Icon name="user" />
+            <span>Users</span>
+            {typeof userCount === "number" && <span className="count">{userCount}</span>}
           </Link>
         </li>
       </ul>
