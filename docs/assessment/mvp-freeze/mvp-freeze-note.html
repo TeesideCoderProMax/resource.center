@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MVP Freeze Note - Afonso Caboz</title>
+<style>
+  @page {
+    size: A4 portrait;
+    margin: 7.5mm 10mm 7.5mm 10mm;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    font-family: "Inter", "Liberation Sans", Arial, Helvetica, sans-serif;
+    font-size: 7.45pt;
+    line-height: 1.25;
+    color: #1f2430;
+    margin: 0;
+    padding: 0;
+  }
+
+  header {
+    border-bottom: 2px solid #0d5091;
+    padding-bottom: 4px;
+    margin-bottom: 5.5px;
+  }
+
+  h1 {
+    font-size: 13.5pt;
+    font-weight: 700;
+    color: #0d5091;
+    margin: 0 0 2px 0;
+    letter-spacing: -0.01em;
+  }
+
+  .meta {
+    font-size: 7.15pt;
+    color: #556070;
+    margin: 0;
+    line-height: 1.28;
+  }
+
+  .meta strong {
+    color: #1f2430;
+  }
+
+  .lead {
+    margin: 0 0 4.5px 0;
+    font-size: 7.4pt;
+    color: #2d3748;
+  }
+
+  h2 {
+    font-size: 9pt;
+    font-weight: 700;
+    color: #0d5091;
+    margin: 5.5px 0 2.5px 0;
+    padding-bottom: 1.5px;
+    border-bottom: 1px solid #d9e2ec;
+    page-break-after: avoid;
+    break-after: avoid;
+  }
+
+  p {
+    margin: 0 0 3px 0;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 2px 0 4px 0;
+    font-size: 6.95pt;
+    line-height: 1.2;
+  }
+
+  thead {
+    display: table-header-group;
+  }
+
+  tr {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  th {
+    background: #eef4fa;
+    color: #0d5091;
+    font-weight: 700;
+    text-align: left;
+    padding: 2.2px 4px;
+    border: 1px solid #c9d8e8;
+  }
+
+  td {
+    padding: 2.2px 4px;
+    border: 1px solid #d9e2ec;
+    vertical-align: top;
+  }
+
+  tbody tr:nth-child(even) {
+    background: #fafcff;
+  }
+
+  code {
+    font-family: "JetBrains Mono", "Liberation Mono", monospace;
+    font-size: 6.65pt;
+    background: #f1f5f9;
+    padding: 0.3px 2px;
+    border-radius: 2px;
+    color: #0f3d6e;
+  }
+
+  .badge {
+    display: inline-block;
+    font-size: 6.2pt;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    padding: 1px 4px;
+    border-radius: 2px;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .badge-cut {
+    background: #fce8e6;
+    color: #a50e0e;
+    border: 1px solid #f3b7b2;
+  }
+
+  .badge-deferred {
+    background: #fef7e0;
+    color: #9a5b00;
+    border: 1px solid #f4d88c;
+  }
+
+  .badge-frozen {
+    background: #e8f0fe;
+    color: #174ea6;
+    border: 1px solid #bfd3f8;
+  }
+
+  .callout {
+    background: #f6f9fc;
+    border-left: 3px solid #0d5091;
+    padding: 4.5px 7.5px;
+    margin: 3px 0 0 0;
+    font-size: 7.1pt;
+    line-height: 1.25;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  .callout strong {
+    color: #0d5091;
+  }
+
+  .callout ul {
+    margin: 2.5px 0 0 0;
+    padding-left: 14px;
+  }
+
+  .callout li {
+    margin: 1.2px 0;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>MVP Freeze Note: Campus Device Loan System (Resource Center)</h1>
+  <p class="meta">
+    <strong>Module:</strong> CIS3039-N Cloud Native DevOps |
+    <strong>Author:</strong> Afonso Caboz |
+    <strong>Date:</strong> 18 December 2026 |
+    <strong>Presentation:</strong> 14 January 2027<br>
+    <strong>Repository:</strong> <code>github.com/TeesideCoderProMax/resource.center</code> (<code>main</code> @ <code>cdffadb</code>) |
+    <strong>Live Production:</strong> <code>maistempo.me</code> &amp; <code>api.maistempo.me</code>
+  </p>
+</header>
+
+<p class="lead">
+  This note freezes the exact scope for Stage 4 draft media/report work, the Stage 5 ICA submission ZIP, and the 14 January oral walkthrough. All ambiguous "maybe" items are resolved below as either frozen in the current MVP or explicitly cut.
+</p>
+
+<h2>1. Frozen MVP — Journeys &amp; Features (Demo Media &amp; ICA ZIP Scope)</h2>
+<table>
+  <thead>
+    <tr>
+      <th style="width: 24%;">Journey / Layer</th>
+      <th style="width: 76%;">Frozen Capabilities (Implemented &amp; Verified on <code>main</code>)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>R1: Public Catalogue &amp; Availability</strong><br><span style="color:#556070;">Visitor</span></td>
+      <td>Unauthenticated browsing, search, and filtering of 36 seeded campus device models (80 units, 3–6 ordered technical specs each, local WebP imagery + <code>/image-credits</code>) with live stock counts and real-time date-range availability checks (<code>/</code>, <code>/devices/[id]</code>).</td>
+    </tr>
+    <tr>
+      <td><strong>R2: Reservations, Scheduling &amp; Waitlist</strong><br><span style="color:#556070;">Student</span></td>
+      <td>Auth0 OIDC/PKCE sign-in (branded light-mode Universal Login + Google OAuth, automatic <code>Student</code> role assignment via Post-Login Action) through Next.js 16 BFF (encrypted <code>HttpOnly</code> cookies, zero browser tokens). Reserve 1–2 whole days immediately or via future-date calendar scheduling (<code>0005_scheduled_reservations.sql</code>, <code>/bag</code>, <code>/reservations</code>), or join/leave a per-model waitlist when stock is unavailable.</td>
+    </tr>
+    <tr>
+      <td><strong>R3: Staff Ops, Inventory &amp; Roles</strong><br><span style="color:#556070;">Staff</span></td>
+      <td>Backend-enforced RS256 JWT RBAC (deterministic <code>403 Forbidden</code> for students). Staff Dashboard (<code>/staff</code>, <code>/staff/dashboard</code>) for collection/return with authoritative timestamps; Staff Inventory (<code>/staff/inventory</code>) for model/unit CRUD &amp; retirement; Staff Users (<code>/staff/users</code>) to promote/demote <code>Staff</code> roles via least-privilege Auth0 Management API.</td>
+    </tr>
+    <tr>
+      <td><strong>R4: Concurrency &amp; Atomic Outbox</strong><br><span style="color:#556070;">System Invariant</span></td>
+      <td>Private Azure PostgreSQL (<code>migrations 0001–0006</code> + idempotent <code>demo_seed.sql</code>), row-locked last-unit contention (single winner), overlap prevention, and single-transaction commits of loan state + outbox events (12/12 real TLS PostgreSQL tests passing in CI).</td>
+    </tr>
+    <tr>
+      <td><strong>R5: Async Branded Email &amp; Recovery</strong><br><span style="color:#556070;">System Invariant</span></td>
+      <td>Loan-owned Outbox Publisher cron job &rarr; Azure Service Bus (<code>PeekLock</code> + DLQ) &rarr; independent Notifications Worker (<code>min=1, max=1</code>) + serverless Cosmos DB (ETag concurrency, <code>eventId</code> deduplication, bounded retries). Live <strong>Resend</strong> delivery with 5 light-brand React Email templates (<code>emails/</code>): reservation confirmation, collection confirmation, return confirmation, waitlist availability fan-out, and scheduled overdue reminders (<code>0006_overdue_reminders.sql</code>).</td>
+    </tr>
+    <tr>
+      <td><strong>Cloud Platform, Security &amp; CI/CD</strong></td>
+      <td>Single live Azure Production environment (<code>spaincentral</code>, Container Apps with custom domains <code>maistempo.me</code> / <code>api.maistempo.me</code> + Managed TLS, 4 Entra Managed Identities, Key Vault secrets), Terraform IaC (<code>bootstrap</code>, <code>platform</code>, <code>workloads</code>), GitHub Actions CI + fail-closed <code>Deploy Production</code> (immutable ACR digests, <code>make image-test</code>, drain-migrate-seed-activate via <code>release.py</code>).</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>2. Deferred or Cut Items (Explicitly Out of January Scope)</h2>
+<table>
+  <thead>
+    <tr>
+      <th style="width: 31%;">Item</th>
+      <th style="width: 11%;">Decision</th>
+      <th style="width: 58%;">Rationale</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Separate Live Test &amp; Staging Environments</strong></td>
+      <td><span class="badge badge-cut">Cut</span></td>
+      <td>Azure for Students enforces a hard subscription cap of 1 Container Apps Environment (<code>MaxNumberOfGlobalEnvironmentsInSubExceeded</code>). Gated promotion is preserved via <code>main</code>-only policy, automated CI/<code>image-test</code> gates, and required-reviewer approval on <code>production</code>.</td>
+    </tr>
+    <tr>
+      <td><strong>Extended Operational Workflows</strong> (smart lockers, multi-step approvals, overdue fines, peer transfers)</td>
+      <td><span class="badge badge-deferred">Deferred</span></td>
+      <td>Adds hardware, financial, and workflow complexity without strengthening core CIS3039-N cloud-native invariants (concurrency, async messaging, RBAC, IaC, CI/CD).</td>
+    </tr>
+    <tr>
+      <td><strong>Distributed ACID / Exactly-Once Email Claims</strong></td>
+      <td><span class="badge badge-cut">Cut</span></td>
+      <td>By design: cross-service coordination uses at-least-once Service Bus delivery + Cosmos DB <code>eventId</code> deduplication; no two-phase commit across PostgreSQL and Cosmos DB.</td>
+    </tr>
+    <tr>
+      <td><strong>New Domain or UI Features Post-Freeze</strong></td>
+      <td><span class="badge badge-frozen">Frozen</span></td>
+      <td>Zero new features after 18 December; remaining time is reserved strictly for gap closure, media capture, final report writing, and 14 January walkthrough preparation.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>3. Gap List &amp; Mitigations for January Submission</h2>
+<table>
+  <thead>
+    <tr>
+      <th style="width: 44%;">Known Incomplete Item</th>
+      <th style="width: 56%;">Mitigation Before Stage 4 / Stage 5</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Uncommitted Terraform replica diff &amp; <code>WORKLOADS_TFVARS</code> drift:</strong> Local <code>infra/workloads/main.tf</code> (<code>loan-api</code> <code>min=1, max=2</code>; <code>notifications</code> <code>min=1, max=1</code>) is uncommitted, and GitHub <code>WORKLOADS_TFVARS</code> still sets <code>email_delivery_mode = "fake"</code> (reverting live Resend on deploy).</td>
+      <td>Commit <code>infra/workloads/main.tf</code>, set <code>email_delivery_mode = "resend"</code> in GitHub <code>WORKLOADS_TFVARS</code>, run <code>Deploy Production</code>, and tag <code>mvp-freeze</code> on <code>main</code> before recording media.</td>
+    </tr>
+    <tr>
+      <td><strong>GitHub reviewer gate &amp; branch protection proof:</strong> <code>Required reviewers</code> + <code>Prevent self-review</code> on <code>production</code> and <code>main</code> protection are not yet captured in a blocked&rarr;approved run.</td>
+      <td>Enable protection rules in GitHub Settings, execute one gated <code>Deploy Production</code> run, and archive the blocked&rarr;approved screenshots for Stage 4/5.</td>
+    </tr>
+    <tr>
+      <td><strong>Stale <code>service-checks.yml</code> workflow:</strong> <code>.github/workflows/service-checks.yml</code> still targets the retired <code>test</code> environment on <code>qa</code>.</td>
+      <td>Retarget workflow to <code>production</code> / <code>main</code> and run once to archive live Cosmos DB ETag conflict proof (no email sent).</td>
+    </tr>
+    <tr>
+      <td><strong>Live telemetry, resilience &amp; RBAC media capture:</strong> Automated CI tests and live Resend delivery are verified, but formal Stage 4/5 clips/screenshots (end-to-end correlation ID trace across Web &rarr; Loan API &rarr; Publisher &rarr; Worker, bounded load/scale-out probe, outage/backlog drain, and live Student&rarr;Staff <code>403</code> walkthrough) are not yet packaged.</td>
+      <td>Execute the capture checklist against <code>maistempo.me</code> (20–30 s H.264 clips, &lt;5 min total) and package the final ZIP using <code>scripts/package-submission.py</code>.</td>
+    </tr>
+    <tr>
+      <td><strong>Open tutor policy confirmations:</strong> Student email retention duration in Cosmos DB and reservation-vs-collection start of the 2-day window await final tutor confirmation.</td>
+      <td>Document frozen defaults transparently in the final report (2-day max from reservation/scheduled start; redacted emails in logs) and adjust only if explicitly directed.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>4. Stage 2 Plan Baseline Confirmation</h2>
+<div class="callout">
+  <strong>Confirmed:</strong> The <strong>Stage 2 MVP Development Plan remains the architectural and functional baseline</strong> (R1–R5, Rust/Tokio/Axum + Next.js BFF, strict Loan PostgreSQL / Notifications Cosmos DB isolation, transactional outbox + Service Bus, Auth0 + backend RBAC). Three bounded, justified operational revisions were absorbed since Stage 2 while preserving all Stage 1–2 invariants:
+  <ul>
+    <li><strong>Single live <code>production</code> environment (<code>spaincentral</code>)</strong> with serverless Cosmos DB and custom domains (<code>maistempo.me</code>, <code>api.maistempo.me</code>) to respect Azure for Students' 1-environment quota and eliminate idle RU/s cost.</li>
+    <li><strong>Completed high-value MVP capabilities now frozen in scope:</strong> Staff Inventory CRUD (<code>77654f1</code>, <code>d7583dc</code>), Staff Panel User/Role Management (<code>4c219a9</code>), future-date calendar scheduling (<code>0005_scheduled_reservations.sql</code>), and live Resend branded React Emails (<code>39a099f</code>, 5 templates including reservation confirmation and overdue reminders).</li>
+    <li><strong>Warm backend replicas</strong> (<code>loan-api</code> <code>min=1, max=2</code>; <code>notifications</code> <code>min=1, max=1</code>) to eliminate cold-start delays during live demo and email delivery, while keeping <code>web</code> at <code>min=0, max=3</code> for cost efficiency.</li>
+  </ul>
+</div>
+
+</body>
+</html>
