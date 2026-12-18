@@ -63,7 +63,7 @@ resource "azurerm_container_app" "loan_api" {
 
   template {
     min_replicas = 1
-    max_replicas = 3
+    max_replicas = 2
 
     http_scale_rule {
       name                = "http-concurrency"
@@ -483,8 +483,8 @@ resource "azurerm_container_app" "notifications" {
   }
 
   template {
-    min_replicas = 0
-    max_replicas = 3
+    min_replicas = 1
+    max_replicas = 1
 
     custom_scale_rule {
       name             = "servicebus-queue-rule"
