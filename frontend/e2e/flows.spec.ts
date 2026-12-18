@@ -230,6 +230,67 @@ test("chosen loan period controls the calendar and the recorded due date", async
   expect(Date.parse(rows[0].dueAt) - Date.parse(rows[0].reservedAt)).toBe(2 * 86400000);
 });
 
+test("future date and period are preserved through both the loan bag and direct reserve", async ({ page, context }) => {
+  const targetStart = new Date(Date.now() + 4 * 86400000).toISOString().slice(0, 10);
+  const targetDue = new Date(Date.now() + 6 * 86400000).toISOString().slice(0, 10);
+  const [sy, sm, sd] = targetStart.split("-").map(Number);
+  const [dy, dm, dd] = targetDue.split("-").map(Number);
+  const fmtShort = (y: number, m: number, d: number) =>
+    new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  const fmtFull = (y: number, m: number, d: number) =>
+    new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  const startLabel = fmtShort(sy, sm, sd);
+  const startFull = fmtFull(sy, sm, sd);
+  const dueFull = fmtFull(dy, dm, dd);
+
+  await signIn(context, "student");
+
+  // 1. Add to loan bag after choosing a future date (+4 days) and 2-day loan period
+  await page.goto("/devices/dell-latitude-7440");
+  await page.getByRole("combobox", { name: "Loan period for Dell Latitude 7440" }).selectOption("2");
+  const bagDayBtn = page.getByRole("button", { name: `Select ${startLabel}`, exact: true });
+  if ((await bagDayBtn.count()) === 0) {
+    await page.getByRole("button", { name: "Next month" }).click();
+  }
+  await bagDayBtn.first().click();
+  await expect(page.getByTestId("cal-availability-status")).toContainText(`Available for ${startLabel}`);
+  await page.getByRole("button", { name: "Add to loan bag" }).click();
+
+  await page.getByRole("link", { name: "Loan bag, 1 item" }).click();
+  await expect(page).toHaveURL(/\/bag$/);
+  await expect(page.getByLabel("Start date for Dell Latitude 7440")).toHaveValue(targetStart);
+  await expect(page.getByRole("combobox", { name: "Loan period for Dell Latitude 7440" })).toHaveValue("2");
+  await expect(page.getByText(`Loan window: ${startFull} – ${dueFull}`)).toBeVisible();
+
+  for (const box of await page.getByRole("checkbox").all()) await box.check();
+  await page.getByRole("button", { name: "Reserve all (1)" }).click();
+  const done = page.getByRole("region", { name: "Done" });
+  await expect(done).toContainText(`Loan starts ${startFull}. Due back ${dueFull}.`);
+
+  // 2. Direct Reserve on a second device with future date (+4 days) and 2-day period
+  await page.goto("/devices/ipad-air-m2");
+  await page.getByRole("combobox", { name: "Loan period for iPad Air M2" }).selectOption("2");
+  const directDayBtn = page.getByRole("button", { name: `Select ${startLabel}`, exact: true });
+  if ((await directDayBtn.count()) === 0) {
+    await page.getByRole("button", { name: "Next month" }).click();
+  }
+  await directDayBtn.first().click();
+  await expect(page.getByTestId("cal-availability-status")).toContainText(`Available for ${startLabel}`);
+  await page.getByRole("button", { name: "Reserve" }).click();
+  await expect(page.getByRole("status")).toContainText(`Loan starts ${startFull}. Due back ${dueFull}.`);
+
+  // 3. Verify persisted reservations and /reservations table show exact scheduled dates
+  const rows = await (await page.request.get("/api/loan/reservations")).json();
+  expect(rows).toHaveLength(2);
+  for (const r of rows) {
+    expect(r.startAt).toBe(`${targetStart}T00:00:00.000Z`);
+    expect(r.dueAt).toBe(`${targetDue}T00:00:00.000Z`);
+  }
+  await page.goto("/reservations");
+  await expect(page.getByRole("cell", { name: startFull })).toHaveCount(2);
+  await expect(page.getByRole("cell", { name: dueFull })).toHaveCount(2);
+});
+
 test("catalogue images, collapsible filters and loan controls fit a phone screen", async ({ page, context }) => {
   await signIn(context, "student");
   await page.setViewportSize({ width: 390, height: 844 });

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { call, fmt } from "@/lib/api-client";
+import { fmtUtcDateFromTimestamp, isScheduledTimestamp } from "@/lib/dates";
 import type { DeviceModelSummary, ReservationRow } from "@/lib/loan";
 import { categoryIcon, Icon, type IconName } from "./Icon";
 import { errorNotice, Notice, type NoticeValue } from "./Notice";
@@ -34,7 +35,7 @@ export function deskStats(rows: ReservationRow[], catalogue: DeviceModelSummary[
 }
 
 function csv(rows: ReservationRow[]): string {
-  const cols: (keyof ReservationRow)[] = ["reservationId", "modelId", "unitId", "studentEmail", "status", "reservedAt", "dueAt", "collectedAt", "returnedAt"];
+  const cols: (keyof ReservationRow)[] = ["reservationId", "modelId", "unitId", "studentEmail", "status", "reservedAt", "startAt", "dueAt", "collectedAt", "returnedAt"];
   const cell = (v: unknown) => `"${String(v ?? "").replaceAll('"', '""')}"`;
   return [cols.join(","), ...rows.map((r) => cols.map((c) => cell(r[c])).join(","))].join("\n");
 }
@@ -199,7 +200,12 @@ export function StaffDesk({ catalogue = [] }: { catalogue?: DeviceModelSummary[]
                   <div className="queue-body">
                     <div className="row-start"><strong>{r.studentEmail}</strong>{isOverdue(r, now) && <span className="badge overdue-badge">Overdue</span>}</div>
                     <span className="accent"><Icon name={categoryIcon(catalogue.find((m) => m.id === r.modelId)?.category ?? "")} size={16} /> {names.get(r.modelId) ?? r.modelId}</span>
-                    <span className="muted small"><Icon name="calendar" size={14} /> Reserved {fmt(r.reservedAt)} · due {fmt(r.dueAt)}</span>
+                    <span className="muted small">
+                      <Icon name="calendar" size={14} />{" "}
+                      {isScheduledTimestamp(r.startAt, r.reservedAt)
+                        ? `Loan ${fmtUtcDateFromTimestamp(r.startAt!)} – ${fmtUtcDateFromTimestamp(r.dueAt)} · booked ${fmt(r.reservedAt)}`
+                        : `Reserved ${fmt(r.reservedAt)} · due ${fmt(r.dueAt)}`}
+                    </span>
                     <span className="small">Unit: <span className="tag">{r.unitId}</span></span>
                   </div>
                 </article>

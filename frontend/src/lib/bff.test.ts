@@ -39,9 +39,17 @@ test("client cannot inject identity, email or role", () => {
   assert.equal(sanitizeBody(`reservations/${id}/collect`, { studentEmail: "x@y" }), undefined);
 });
 
-test("forwards the chosen reservation period without forwarding identity", () => {
+test("forwards the chosen reservation period and startDate without forwarding identity", () => {
   assert.deepEqual(JSON.parse(sanitizeBody("reservations", { modelId: "m1", loanDurationDays: 2, studentEmail: "x@y", roles: ["staff"] })!), { modelId: "m1", loanDurationDays: 2 });
+  assert.deepEqual(
+    JSON.parse(sanitizeBody("reservations", { modelId: "m1", loanDurationDays: 2, startDate: " 2026-12-22 ", studentEmail: "x@y" })!),
+    { modelId: "m1", loanDurationDays: 2, startDate: "2026-12-22" },
+  );
   assert.equal(sanitizeBody("subscriptions", { modelId: "m1", loanDurationDays: 2 }), JSON.stringify({ modelId: "m1" }));
+  assert.deepEqual(
+    JSON.parse(sanitizeBody("subscriptions", { modelId: "m1", startDate: "2026-12-22", loanDurationDays: 2, studentEmail: "x@y" })!),
+    { modelId: "m1", loanDurationDays: 2, startDate: "2026-12-22" },
+  );
 });
 
 test("sanitizes staff inventory payloads", () => {

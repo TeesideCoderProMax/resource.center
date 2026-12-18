@@ -2,27 +2,29 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AddToBag, AvailabilityPill, DevicePreview, LoanPeriod, ReserveActions, type AvailabilityCheckStatus } from "@/components/DeviceCard";
 import { Icon, type IconName } from "@/components/Icon";
+import { useBag } from "@/lib/bag";
+import {
+  addIsoDays,
+  clampLoanDays,
+  clampStartDate,
+  fmtCalendarDate,
+  isFutureStartDate,
+  MAX_SCHEDULE_DAYS,
+  parseIsoDateUtc,
+  utcTodayIso,
+} from "@/lib/dates";
 import type { DeviceModelSummary, WindowAvailability } from "@/lib/loan";
 
 const WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
-const MAX_SCHEDULE_DAYS = 90;
 
-const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
-const fmtDay = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-const toIsoDate = (d: Date) => {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-};
-const parseIsoDate = (iso: string) => {
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Date(y, m - 1, d);
-};
+function monthDiff(fromIso: string, toIso: string): number {
+  const from = parseIsoDateUtc(fromIso);
+  const to = parseIsoDateUtc(toIso);
+  return (to.getUTCFullYear() - from.getUTCFullYear()) * 12 + (to.getUTCMonth() - from.getUTCMonth());
+}
 
 interface AvailabilityState {
   status: AvailabilityCheckStatus;
@@ -45,20 +47,31 @@ function LoanCalendar({
   onSelectDate: (iso: string) => void;
   availability: AvailabilityState;
 }) {
-  const today = startOfDay(new Date());
-  const maxDate = addDays(today, MAX_SCHEDULE_DAYS);
-  const selectedStart = parseIsoDate(startDate);
-  const due = addDays(selectedStart, days);
-  const [offset, setOffset] = useState(0);
-  const first = new Date(today.getFullYear(), today.getMonth() + offset, 1);
-  const lead = (first.getDay() + 6) % 7;
-  const monthDays = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
-  const cells = Array.from({ length: Math.ceil((lead + monthDays) / 7) * 7 }, (_, i) => addDays(first, i - lead));
+  const todayIso = utcTodayIso();
+  const maxIso = addIsoDays(todayIso, MAX_SCHEDULE_DAYS);
+  const dueIso = addIsoDays(startDate, days);
+  const todayDt = parseIsoDateUtc(todayIso);
+  const targetOffset = Math.min(3, Math.max(0, monthDiff(todayIso, startDate)));
+  const [offset, setOffset] = useState(targetOffset);
+
+  useEffect(() => {
+    setOffset(targetOffset);
+  }, [targetOffset]);
+
+  const first = new Date(Date.UTC(todayDt.getUTCFullYear(), todayDt.getUTCMonth() + offset, 1));
+  const lead = (first.getUTCDay() + 6) % 7;
+  const monthDays = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  const totalCells = Math.ceil((lead + monthDays) / 7) * 7;
+  const firstIso = first.toISOString().slice(0, 10);
+  const cells = Array.from({ length: totalCells }, (_, i) => {
+    const iso = addIsoDays(firstIso, i - lead);
+    return { iso, dt: parseIsoDateUtc(iso) };
+  });
 
   return (
     <div className="calendar">
       <div className="row">
-        <strong className="small">{first.toLocaleDateString("en-GB", { month: "long", year: "numeric" })}</strong>
+        <strong className="small">{first.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })}</strong>
         <span className="row-start">
           <button type="button" className="icon-btn sm" disabled={offset === 0} onClick={() => setOffset(offset - 1)} aria-label="Previous month"><Icon name="chevronLeft" size={16} /></button>
           <button type="button" className="icon-btn sm" disabled={offset >= 3} onClick={() => setOffset(offset + 1)} aria-label="Next month"><Icon name="chevronRight" size={16} /></button>
@@ -66,35 +79,33 @@ function LoanCalendar({
       </div>
       <div className="cal-grid" role="grid" aria-label="Select reservation start date">
         {WEEKDAYS.map((w) => <span key={w} className="cal-head">{w}</span>)}
-        {cells.map((d) => {
-          const t = d.getTime();
-          const iso = toIsoDate(d);
-          const disabled = t < today.getTime() || t > maxDate.getTime();
+        {cells.map(({ iso, dt }) => {
+          const disabled = iso < todayIso || iso > maxIso;
           const cls = [
             "cal-day",
-            d.getMonth() !== first.getMonth() && "cal-out",
+            dt.getUTCMonth() !== first.getUTCMonth() && "cal-out",
             disabled && "cal-past",
-            t === selectedStart.getTime() && "cal-start",
-            t === due.getTime() && "cal-end",
-            t > selectedStart.getTime() && t < due.getTime() && "cal-span",
+            iso === startDate && "cal-start",
+            iso === dueIso && "cal-end",
+            iso > startDate && iso < dueIso && "cal-span",
           ].filter(Boolean).join(" ");
           return (
             <button
-              key={t}
+              key={iso}
               type="button"
               className={cls}
               disabled={disabled}
-              aria-pressed={t === selectedStart.getTime()}
-              aria-label={`Select ${fmtDay(d)}`}
+              aria-pressed={iso === startDate}
+              aria-label={`Select ${fmtCalendarDate(iso)}`}
               onClick={() => onSelectDate(iso)}
             >
-              {d.getDate()}
+              {dt.getUTCDate()}
             </button>
           );
         })}
       </div>
       <p className="cal-summary">
-        <span><span className="dot accent-dot" aria-hidden="true" /> {fmtDay(selectedStart)} – {fmtDay(due)}</span>
+        <span><span className="dot accent-dot" aria-hidden="true" /> {fmtCalendarDate(startDate)} – {fmtCalendarDate(dueIso)}</span>
         <span className="muted small">Select a start date (up to 2 days max).</span>
       </p>
       <div
@@ -111,14 +122,14 @@ function LoanCalendar({
         {availability.status === "checking" && (
           <>
             <span className="cal-spinner" aria-hidden="true" />
-            <span>Checking stock for {fmtDay(selectedStart)} – {fmtDay(due)}…</span>
+            <span>Checking stock for {fmtCalendarDate(startDate)} – {fmtCalendarDate(dueIso)}…</span>
           </>
         )}
         {availability.status === "available" && (
           <>
             <Icon name="check" size={15} />
             <span>
-              Available for {fmtDay(selectedStart)} – {fmtDay(due)} ({availability.availableUnits ?? 1}{" "}
+              Available for {fmtCalendarDate(startDate)} – {fmtCalendarDate(dueIso)} ({availability.availableUnits ?? 1}{" "}
               {(availability.availableUnits ?? 1) === 1 ? "unit" : "units"} free)
             </span>
           </>
@@ -126,7 +137,7 @@ function LoanCalendar({
         {availability.status === "unavailable" && (
           <>
             <Icon name="warning" size={15} />
-            <span>No stock available for {fmtDay(selectedStart)} – {fmtDay(due)}. Please check other dates or subscribe for email alerts.</span>
+            <span>No stock available for {fmtCalendarDate(startDate)} – {fmtCalendarDate(dueIso)}. Please check other dates or subscribe for email alerts.</span>
           </>
         )}
         {availability.status === "error" && (
@@ -149,13 +160,80 @@ function Fact({ icon, label, value, tone }: { icon: IconName; label: string; val
   );
 }
 
-export function DeviceDetail({ item, canAct, signInHref }: { item: DeviceModelSummary; canAct: boolean; signInHref: string | null }) {
+export function DeviceDetail({
+  item,
+  canAct,
+  signInHref,
+  initialStartDate,
+  initialDays,
+}: {
+  item: DeviceModelSummary;
+  canAct: boolean;
+  signInHref: string | null;
+  initialStartDate?: string;
+  initialDays?: number;
+}) {
+  const bag = useBag();
   const router = useRouter();
   const available = item.availableUnits > 0;
-  const [days, setDays] = useState(1);
-  const [startDate, setStartDate] = useState(() => toIsoDate(startOfDay(new Date())));
+  const hasInitialQuery = Boolean(initialStartDate || initialDays !== undefined);
+  const [days, setDays] = useState(() => clampLoanDays(initialDays, item.loanDurationDays));
+  const [startDate, setStartDate] = useState(() => clampStartDate(initialStartDate));
   const [checkSeq, setCheckSeq] = useState(0);
   const [availability, setAvailability] = useState<AvailabilityState>({ status: "checking" });
+  const editedForId = useRef<string | null>(null);
+  const hydratedForId = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!bag?.hydrated || hasInitialQuery || editedForId.current === item.id) return;
+    if (hydratedForId.current === item.id) return;
+    hydratedForId.current = item.id;
+    const saved = bag.get(item.id);
+    if (!saved) return;
+    if (saved.loanDurationDays !== undefined) {
+      const savedDays = clampLoanDays(saved.loanDurationDays, item.loanDurationDays);
+      if (savedDays !== days) {
+        setAvailability({ status: "checking" });
+        setDays(savedDays);
+      }
+    }
+    if (saved.startDate !== undefined) {
+      const savedStart = clampStartDate(saved.startDate);
+      if (savedStart !== startDate) {
+        setAvailability({ status: "checking" });
+        setStartDate(savedStart);
+      }
+    }
+  }, [bag, hasInitialQuery, item.id, item.loanDurationDays, days, startDate]);
+
+  function handleDaysChange(nextDays: number) {
+    const clamped = clampLoanDays(nextDays, item.loanDurationDays);
+    editedForId.current = item.id;
+    setAvailability({ status: "checking" });
+    setDays(clamped);
+    if (bag?.has(item.id)) {
+      bag.update(item.id, { loanDurationDays: clamped, startDate });
+    }
+  }
+
+  function handleStartDateChange(nextStart: string) {
+    const clamped = clampStartDate(nextStart);
+    editedForId.current = item.id;
+    setAvailability({ status: "checking" });
+    setStartDate(clamped);
+    if (bag?.has(item.id)) {
+      bag.update(item.id, { loanDurationDays: days, startDate: clamped });
+    }
+  }
+
+  const effectiveSignInHref = (() => {
+    if (!signInHref) return null;
+    if (!isFutureStartDate(startDate) && days === 1) return signInHref;
+    const url = new URL(signInHref, "http://localhost");
+    const returnTo = `/devices/${encodeURIComponent(item.id)}?startDate=${encodeURIComponent(startDate)}&days=${days}`;
+    url.searchParams.set("returnTo", returnTo);
+    return `${url.pathname}${url.search}`;
+  })();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -244,7 +322,7 @@ export function DeviceDetail({ item, canAct, signInHref }: { item: DeviceModelSu
         <aside className="glass panel-lg reserve-panel" aria-labelledby="reserve-h">
           <div className="row">
             <div>
-              <span className="eyebrow">Instant loan</span>
+              <span className="eyebrow">{isFutureStartDate(startDate) ? "Scheduled loan" : "Instant loan"}</span>
               <h2 id="reserve-h">Configure reservation</h2>
             </div>
             <span className="accent"><Icon name="calendar" size={26} /></span>
@@ -253,8 +331,8 @@ export function DeviceDetail({ item, canAct, signInHref }: { item: DeviceModelSu
             <span className="field-label"><Icon name="calendar" size={16} /> Loan window</span>
             <span className="pill pill-accent">Up to {item.loanDurationDays} days</span>
           </div>
-          <LoanPeriod item={item} days={days} onChange={setDays} />
-          <LoanCalendar startDate={startDate} days={days} onSelectDate={setStartDate} availability={availability} />
+          <LoanPeriod item={item} days={days} onChange={handleDaysChange} />
+          <LoanCalendar startDate={startDate} days={days} onSelectDate={handleStartDateChange} availability={availability} />
           <div>
             <span className="field-label"><Icon name="pin" size={16} /> Pickup &amp; return hub</span>
             <div className="pickup">
@@ -268,12 +346,12 @@ export function DeviceDetail({ item, canAct, signInHref }: { item: DeviceModelSu
           <div className="reserve-actions">
             {canAct ? (
               <>
-                <AddToBag item={item} wide />
+                <AddToBag item={item} wide days={days} startDate={startDate} />
                 <ReserveActions
                   item={item}
                   wide
                   days={days}
-                  onDaysChange={setDays}
+                  onDaysChange={handleDaysChange}
                   showPeriod={false}
                   startDate={startDate}
                   availabilityStatus={availability.status}
@@ -283,8 +361,8 @@ export function DeviceDetail({ item, canAct, signInHref }: { item: DeviceModelSu
                   }}
                 />
               </>
-            ) : signInHref ? (
-              <a className="btn primary wide" href={signInHref}>Sign in to reserve or subscribe</a>
+            ) : effectiveSignInHref ? (
+              <a className="btn primary wide" href={effectiveSignInHref}>Sign in to reserve or subscribe</a>
             ) : (
               <p className="muted small">Reserving needs a student or staff account.</p>
             )}

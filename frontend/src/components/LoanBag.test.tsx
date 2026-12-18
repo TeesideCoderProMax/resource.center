@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { BagProvider } from "@/lib/bag";
+import { addIsoDays, fmtCalendarDate, utcTodayIso } from "@/lib/dates";
 import type { DeviceModelSummary } from "@/lib/loan";
 import { fakeFetch } from "@/test/fake-fetch";
 import { LoanBag } from "./LoanBag";
@@ -13,8 +14,9 @@ const catalogue: DeviceModelSummary[] = [
 ];
 
 // The jsdom used here has no localStorage, so the bag reads from an in-memory stub.
+let store: Map<string, string>;
 beforeEach(() => {
-  const store = new Map([["loan-bag:v1", JSON.stringify(["dell", "ipad", "gone"])]]);
+  store = new Map([["loan-bag:v1", JSON.stringify(["dell", "ipad", "gone"])]]);
   vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) });
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -71,4 +73,67 @@ test("submits a separate chosen period for each bag item", async () => {
   expect(fetch.mock.calls.map((c) => JSON.parse(String(c[1]?.body)))).toEqual([
     { modelId: "dell", loanDurationDays: 1 }, { modelId: "ipad", loanDurationDays: 2 },
   ]);
+});
+
+test("preserves future start dates and loan periods from storage, allows editing, and submits them", async () => {
+  const today = utcTodayIso();
+  const dellStart = addIsoDays(today, 4);
+  const dellDue = addIsoDays(dellStart, 2);
+  const ipadStart = addIsoDays(today, 3);
+  const ipadUpdatedStart = addIsoDays(today, 5);
+  const ipadUpdatedDue = addIsoDays(ipadUpdatedStart, 1);
+
+  store.set("loan-bag:v1", JSON.stringify([
+    { modelId: "dell", loanDurationDays: 2, startDate: dellStart },
+    { modelId: "ipad", loanDurationDays: 1, startDate: ipadStart },
+  ]));
+
+  const fetch = fakeFetch({
+    "POST reservations": [
+      { status: 201, body: { unitId: "dell-u1", startAt: `${dellStart}T00:00:00Z`, dueAt: `${dellDue}T00:00:00Z` } },
+      { status: 201, body: { unitId: "ipad-u1", startAt: `${ipadUpdatedStart}T00:00:00Z`, dueAt: `${ipadUpdatedDue}T00:00:00Z` } },
+    ],
+  });
+
+  renderBag();
+  await screen.findByRole("heading", { name: "Dell Latitude" });
+
+  expect(screen.getByLabelText("Start date for Dell Latitude")).toHaveValue(dellStart);
+  expect(screen.getByRole("combobox", { name: "Loan period for Dell Latitude" })).toHaveValue("2");
+  expect(screen.getByText(`Loan window: ${fmtCalendarDate(dellStart, { includeYear: true })} – ${fmtCalendarDate(dellDue, { includeYear: true })}`)).toBeInTheDocument();
+  expect(screen.getByText(fmtCalendarDate(dellDue, { includeYear: true }))).toBeInTheDocument();
+
+  // Edit iPad Air start date directly in the bag
+  fireEvent.change(screen.getByLabelText("Start date for iPad Air"), { target: { value: ipadUpdatedStart } });
+  expect(screen.getByLabelText("Start date for iPad Air")).toHaveValue(ipadUpdatedStart);
+
+  acknowledge();
+  fireEvent.click(screen.getByRole("button", { name: "Reserve all (2)" }));
+
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  expect(fetch.mock.calls.map((c) => JSON.parse(String(c[1]?.body)))).toEqual([
+    { modelId: "dell", loanDurationDays: 2, startDate: dellStart },
+    { modelId: "ipad", loanDurationDays: 1, startDate: ipadUpdatedStart },
+  ]);
+  expect(await screen.findByText(new RegExp(`Loan starts ${fmtCalendarDate(dellStart, { includeYear: true })}\\. Due back ${fmtCalendarDate(dellDue, { includeYear: true })}`))).toBeInTheDocument();
+});
+
+test("clamps stale past start dates in storage to today", async () => {
+  const today = utcTodayIso();
+  const past = addIsoDays(today, -3);
+  store.set("loan-bag:v1", JSON.stringify([{ modelId: "dell", loanDurationDays: 2, startDate: past }]));
+
+  const fetch = fakeFetch({
+    "POST reservations": { status: 201, body: { unitId: "dell-u1", dueAt: `${addIsoDays(today, 2)}T12:00:00Z` } },
+  });
+
+  renderBag();
+  await screen.findByRole("heading", { name: "Dell Latitude" });
+  expect(screen.getByLabelText("Start date for Dell Latitude")).toHaveValue(today);
+  expect(screen.getByRole("combobox", { name: "Loan period for Dell Latitude" })).toHaveValue("2");
+
+  acknowledge();
+  fireEvent.click(screen.getByRole("button", { name: "Reserve all (1)" }));
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+  expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({ modelId: "dell", loanDurationDays: 2 });
 });

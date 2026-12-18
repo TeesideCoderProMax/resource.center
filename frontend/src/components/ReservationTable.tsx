@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { call, fmt } from "@/lib/api-client";
+import { fmtUtcDateFromTimestamp, isScheduledTimestamp } from "@/lib/dates";
 import type { ReservationRow } from "@/lib/loan";
 import { errorNotice, Notice, type NoticeValue } from "./Notice";
 
@@ -36,13 +37,16 @@ export function ReservationTable({ rows, showStudent = false, actions }: {
         <thead>
           <tr>
             <th scope="col">Device</th><th scope="col">Unit</th>{showStudent && <th scope="col">Student</th>}
-            <th scope="col">Status</th><th scope="col">Reserved</th><th scope="col">Due back</th>
+            <th scope="col">Status</th><th scope="col">Reserved</th><th scope="col">Loan start</th><th scope="col">Due back</th>
             <th scope="col">Collected</th><th scope="col">Returned</th>{actions && <th scope="col"><span className="sr-only">Action</span></th>}
           </tr>
         </thead>
         <tbody>
           {rows.map((r) => {
             const overdue = isOverdue(r, now);
+            const scheduled = isScheduledTimestamp(r.startAt, r.reservedAt);
+            const startLabel = scheduled ? fmtUtcDateFromTimestamp(r.startAt!) : fmt(r.startAt ?? r.reservedAt);
+            const dueLabel = scheduled ? fmtUtcDateFromTimestamp(r.dueAt) : fmt(r.dueAt);
             return (
               <tr key={r.reservationId} className={overdue ? "overdue" : undefined}>
                 <td>{r.modelId}</td><td>{r.unitId}</td>{showStudent && <td>{r.studentEmail}</td>}
@@ -50,7 +54,7 @@ export function ReservationTable({ rows, showStudent = false, actions }: {
                   <span className={`status s-${r.status.toLowerCase()}`}>{r.status}</span>
                   {overdue && <> <span className="badge overdue-badge">Overdue</span></>}
                 </td>
-                <td>{fmt(r.reservedAt)}</td><td><strong>{fmt(r.dueAt)}</strong></td>
+                <td>{fmt(r.reservedAt)}</td><td>{startLabel}</td><td><strong>{dueLabel}</strong></td>
                 <td>{fmt(r.collectedAt)}</td><td>{fmt(r.returnedAt)}</td>
                 {actions && <td>{actions(r)}</td>}
               </tr>

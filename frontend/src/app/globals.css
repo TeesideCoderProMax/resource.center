@@ -512,11 +512,14 @@ input:user-invalid, textarea:user-invalid, select:user-invalid { border-color: v
 /* Product photos and borrower-selected loan periods. */
 .preview.has-photo, .showcase.has-photo { background: #ffffff; }
 .product-photo { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; padding: 1rem; min-width: 0; min-height: 0; max-height: 100%; }
+.bag-controls { display: grid; gap: .75rem; width: 100%; }
+@media (min-width: 640px) { .bag-controls { grid-template-columns: 1fr 1fr; } }
 .loan-period { display: flex; flex-direction: column; gap: .35rem; font-size: .8rem; color: var(--muted); min-width: 0; }
-.loan-period select { border: 1px solid var(--border-control); border-radius: .65rem; padding: .5rem .75rem; background: var(--surface); color: var(--text); font: inherit; min-width: 5rem; }
+.loan-period select,
+.loan-period input[type="date"] { border: 1px solid var(--border-control); border-radius: .65rem; padding: .5rem .75rem; background: var(--surface); color: var(--text); font: inherit; min-width: 5rem; max-width: 100%; width: 100%; box-sizing: border-box; }
 .card-actions { flex-wrap: wrap; }
 .card-actions .loan-period { flex-basis: 100%; }
-@media (max-width: 600px) { .loan-period select { min-height: 44px; } }
+@media (max-width: 600px) { .loan-period select, .loan-period input[type="date"] { min-height: 44px; font-size: max(1rem, 1em); } }
 
 .image-credits { padding-left: 1.25rem; }
 .image-credits li { margin: 1rem 0; overflow-wrap: anywhere; }

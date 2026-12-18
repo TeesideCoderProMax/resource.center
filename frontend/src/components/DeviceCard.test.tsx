@@ -1,8 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import { BagProvider } from "@/lib/bag";
+import { addIsoDays, fmtCalendarDate, utcTodayIso } from "@/lib/dates";
 import type { DeviceModelSummary } from "@/lib/loan";
 import { fakeFetch } from "@/test/fake-fetch";
-import { DeviceCard } from "./DeviceCard";
+import { DeviceCard, ReserveActions } from "./DeviceCard";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -80,4 +82,36 @@ test("shows a product image and falls back when it fails", () => {
   fireEvent.error(img);
   expect(screen.queryByRole("img")).toBeNull();
   expect(screen.getByText("I")).toBeInTheDocument();
+});
+
+test("Add to loan bag on a catalogue card preserves the chosen period", () => {
+  const store = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => { store.set(k, v); },
+  });
+  render(
+    <BagProvider>
+      <DeviceCard item={{ ...item, loanDurationDays: 2 }} canAct />
+    </BagProvider>,
+  );
+  fireEvent.change(screen.getByRole("combobox", { name: "Loan period for iPad" }), { target: { value: "2" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add to loan bag" }));
+  expect(JSON.parse(store.get("loan-bag:v1") ?? "[]")).toEqual([{ modelId: "ipad", loanDurationDays: 2 }]);
+  fireEvent.change(screen.getByRole("combobox", { name: "Loan period for iPad" }), { target: { value: "1" } });
+  expect(JSON.parse(store.get("loan-bag:v1") ?? "[]")).toEqual([{ modelId: "ipad", loanDurationDays: 1 }]);
+});
+
+test("ReserveActions formats scheduled future start and due dates cleanly", async () => {
+  const today = utcTodayIso();
+  const start = addIsoDays(today, 4);
+  const due = addIsoDays(start, 2);
+  const fetch = fakeFetch({
+    "POST reservations": { status: 201, body: { unitId: "ipad-u1", startAt: `${start}T00:00:00Z`, dueAt: `${due}T00:00:00Z` } },
+  });
+  render(<ReserveActions item={item} days={2} startDate={start} availabilityStatus="available" />);
+  fireEvent.click(screen.getByRole("button", { name: "Reserve" }));
+  const status = await screen.findByRole("status");
+  expect(status.textContent).toContain(`Loan starts ${fmtCalendarDate(start, { includeYear: true })}. Due back ${fmtCalendarDate(due, { includeYear: true })}.`);
+  expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({ modelId: "ipad", loanDurationDays: 2, startDate: start });
 });

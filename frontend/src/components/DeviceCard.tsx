@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useId, useState } from "react";
 import { call, fmt } from "@/lib/api-client";
 import { useBag } from "@/lib/bag";
+import { fmtUtcDateFromTimestamp, isFutureStartDate } from "@/lib/dates";
 import type { DeviceModelSummary } from "@/lib/loan";
 import { categoryIcon, Icon } from "./Icon";
 import { errorNotice, Notice, type NoticeValue } from "./Notice";
@@ -53,12 +54,29 @@ export function LoanPeriod({ item, days, onChange, disabled = false }: {
   </label>;
 }
 
-export function AddToBag({ item, wide = false }: { item: DeviceModelSummary; wide?: boolean }) {
+export function AddToBag({ item, wide = false, days, startDate }: {
+  item: DeviceModelSummary;
+  wide?: boolean;
+  days?: number;
+  startDate?: string;
+}) {
   const bag = useBag();
   if (!bag) return null;
   const inBag = bag.has(item.id);
   return (
-    <button className={`btn${wide ? " wide" : ""}`} aria-pressed={inBag} onClick={() => (inBag ? bag.remove(item.id) : bag.add(item.id))}>
+    <button
+      type="button"
+      className={`btn${wide ? " wide" : ""}`}
+      aria-pressed={inBag}
+      onClick={() => (
+        inBag
+          ? bag.remove(item.id)
+          : bag.add(item.id, {
+              ...(days !== undefined ? { loanDurationDays: days } : {}),
+              ...(startDate ? { startDate } : {}),
+            })
+      )}
+    >
       <Icon name={inBag ? "check" : "bag"} />
       {inBag ? "In loan bag" : "Add to loan bag"}
     </button>
@@ -99,14 +117,18 @@ export function ReserveActions({ item, onChanged, wide = false, days, onDaysChan
     setNotice(null);
     try {
       if (action === "reservations") {
-        const r = await call<{ dueAt: string; unitId: string }>("POST", action, {
+        const r = await call<{ dueAt: string; startAt?: string; reservedAt?: string; unitId: string }>("POST", action, {
           modelId: item.id,
           loanDurationDays: selectedDays,
           ...(startDate ? { startDate } : {}),
         });
+        const isScheduled = Boolean(startDate && isFutureStartDate(startDate));
+        const scheduleText = isScheduled
+          ? `Loan starts ${fmtUtcDateFromTimestamp(r.startAt ?? `${startDate}T00:00:00Z`)}. Due back ${fmtUtcDateFromTimestamp(r.dueAt)}.`
+          : `Due back ${fmt(r.dueAt)}.`;
         setNotice({
           kind: "ok",
-          text: `Reserved ${item.name} (unit ${r.unitId}). Due back ${fmt(r.dueAt)}. Next: collect it at the Resource Center desk; staff will mark it collected.`,
+          text: `Reserved ${item.name} (unit ${r.unitId}). ${scheduleText} Next: collect it at the Resource Center desk; staff will mark it collected.`,
           link: { href: "/reservations", label: "View my reservations" },
         });
       } else {
@@ -129,11 +151,11 @@ export function ReserveActions({ item, onChanged, wide = false, days, onDaysChan
     return (
       <>
         <Notice notice={notice} />
-        <button className={`btn primary${cls}`} disabled={reserveDisabled} aria-busy={busy} onClick={() => act("reservations")}>
+        <button type="button" className={`btn primary${cls}`} disabled={reserveDisabled} aria-busy={busy} onClick={() => act("reservations")}>
           <Icon name="calendar" />{busy ? "Reserving…" : "Reserve"}
         </button>
         {subscribe && (
-          <button className={`btn${cls}`} disabled={busy} aria-busy={busy} onClick={() => act("subscriptions")}>
+          <button type="button" className={`btn${cls}`} disabled={busy} aria-busy={busy} onClick={() => act("subscriptions")}>
             {busy ? "Subscribing…" : "Notify me when available"}
           </button>
         )}
@@ -145,11 +167,11 @@ export function ReserveActions({ item, onChanged, wide = false, days, onDaysChan
       {showPeriod && !subscribe && <LoanPeriod item={item} days={selectedDays} onChange={setDays} disabled={busy} />}
       <Notice notice={notice} />
       {subscribe ? (
-        <button className={`btn${cls}`} disabled={busy} aria-busy={busy} onClick={() => act("subscriptions")}>
+        <button type="button" className={`btn${cls}`} disabled={busy} aria-busy={busy} onClick={() => act("subscriptions")}>
           {busy ? "Subscribing…" : "Notify me when available"}
         </button>
       ) : (
-        <button className={`btn primary${cls}`} disabled={busy} aria-busy={busy} onClick={() => act("reservations")}>
+        <button type="button" className={`btn primary${cls}`} disabled={busy} aria-busy={busy} onClick={() => act("reservations")}>
           <Icon name="calendar" />{busy ? "Reserving…" : "Reserve"}
         </button>
       )}
@@ -162,6 +184,14 @@ export function DeviceCard({ item, canAct, onChanged }: {
   canAct: boolean;
   onChanged?: () => void | Promise<void>;
 }) {
+  const bag = useBag();
+  const [days, setDays] = useState(1);
+  function handleDaysChange(nextDays: number) {
+    setDays(nextDays);
+    if (bag?.has(item.id)) {
+      bag.update(item.id, { loanDurationDays: nextDays });
+    }
+  }
   return (
     <article className="glass device-card">
       <div className="preview-wrap">
@@ -188,8 +218,8 @@ export function DeviceCard({ item, canAct, onChanged }: {
         </div>
         {canAct && (
           <div className="card-actions">
-            <AddToBag item={item} />
-            <ReserveActions item={item} onChanged={onChanged} />
+            <AddToBag item={item} days={days} />
+            <ReserveActions item={item} days={days} onDaysChange={handleDaysChange} onChanged={onChanged} />
           </div>
         )}
       </div>
