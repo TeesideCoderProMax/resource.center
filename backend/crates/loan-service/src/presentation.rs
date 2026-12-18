@@ -1251,4 +1251,53 @@ mod contract_tests {
         .await;
         assert_eq!(status, StatusCode::OK);
     }
+
+    #[tokio::test]
+    async fn scheduled_reservations_preserve_start_date_and_duration() {
+        let store = Arc::new(FakeStore::with_units(1));
+        let app = app_with(store.clone(), true);
+        let owner = token("owner", "student");
+
+        let (status, two_day) = request(
+            &app,
+            "POST",
+            "/api/v1/reservations",
+            Some(&owner),
+            json!({"modelId": "model", "startDate": "2026-11-05", "loanDurationDays": 2}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(two_day["startAt"], "2026-11-05T00:00:00Z");
+        assert_eq!(two_day["dueAt"], "2026-11-07T00:00:00Z");
+
+        let (status, one_day) = request(
+            &app,
+            "POST",
+            "/api/v1/reservations",
+            Some(&owner),
+            json!({"modelId": "model", "startDate": "2026-11-07", "loanDurationDays": 1}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(one_day["startAt"], "2026-11-07T00:00:00Z");
+        assert_eq!(one_day["dueAt"], "2026-11-08T00:00:00Z");
+
+        let (status, listed) = request(
+            &app,
+            "GET",
+            "/api/v1/reservations",
+            Some(&owner),
+            json!(null),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let rows = listed.as_array().unwrap();
+        assert_eq!(rows.len(), 2);
+        assert!(rows.iter().any(
+            |r| r["startAt"] == "2026-11-05T00:00:00Z" && r["dueAt"] == "2026-11-07T00:00:00Z"
+        ));
+        assert!(rows.iter().any(
+            |r| r["startAt"] == "2026-11-07T00:00:00Z" && r["dueAt"] == "2026-11-08T00:00:00Z"
+        ));
+    }
 }
