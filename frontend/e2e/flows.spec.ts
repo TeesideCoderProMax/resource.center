@@ -221,6 +221,115 @@ test("staff inventory adds equipment with mandatory fields, toggles maintenance 
   await expect(page.getByRole("status")).toContainText("Removed Sony FX3 Kit");
 });
 
+test("staff users page renders above the fold, manages roles, and shows upstream errors", async ({ page, context }) => {
+  await signIn(context, "staff");
+  let failNext = false;
+  let users = [
+    {
+      userId: "auth0|staff-1",
+      email: "staff@campus.test",
+      name: "Campus Staff",
+      roles: ["staff"],
+      createdAt: "2026-11-01T10:00:00Z",
+      lastLogin: "2026-12-24T10:00:00Z",
+      loginsCount: 8,
+    },
+    {
+      userId: "google-oauth2|student-1",
+      email: "afonso.caboz@gmail.com",
+      name: "Afonso Caboz",
+      roles: ["student"],
+      createdAt: "2026-12-11T14:04:00Z",
+      lastLogin: "2026-12-24T10:04:00Z",
+      loginsCount: 3,
+    },
+  ];
+
+  await page.route("**/api/staff/users", async (route) => {
+    if (failNext) {
+      await route.fulfill({
+        status: 502,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: "AuthUnavailable",
+          message: "Auth0 Management API request failed (HTTP 400: invalid_query_string).",
+        }),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ users, currentUserSub: "auth0|staff-1" }),
+    });
+  });
+
+  await page.route("**/api/staff/users/*/roles", async (route) => {
+    const method = route.request().method();
+    if (method === "POST") {
+      users = users.map((u) => (u.userId === "google-oauth2|student-1" ? { ...u, roles: ["staff", "student"] } : u));
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: true, assigned: true }),
+      });
+      return;
+    }
+    if (method === "DELETE") {
+      users = users.map((u) => (u.userId === "google-oauth2|student-1" ? { ...u, roles: ["student"] } : u));
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: true, assigned: false }),
+      });
+      return;
+    }
+    await route.abort();
+  });
+
+  await page.goto("/staff/users");
+  const table = page.getByRole("table", { name: "Registered users" });
+  await expect(table).toContainText("Afonso Caboz");
+
+  const side = page.getByRole("complementary", { name: "Staff sections" });
+  await expect(side.getByRole("link", { name: /Users/ })).toContainText("2");
+
+  const listStyle = await page.locator("nav.crumbs ol").evaluate((el) => getComputedStyle(el).listStyleType);
+  expect(listStyle).toBe("none");
+
+  const viewport = page.viewportSize()!;
+  const headBox = (await page.locator(".page-head").boundingBox())!;
+  expect(headBox.height).toBeLessThan(300);
+
+  for (const loc of [
+    page.getByRole("button", { name: "Refresh" }),
+    page.getByLabel("Find user"),
+    table,
+  ]) {
+    const box = (await loc.boundingBox())!;
+    expect(box.y + 20).toBeLessThan(viewport.height);
+  }
+
+  const rows = table.locator("tbody tr");
+  expect(await rows.count()).toBe(2);
+  for (let i = 0; i < 2; i += 1) {
+    const rowBox = (await rows.nth(i).boundingBox())!;
+    expect(rowBox.height).toBeLessThan(140);
+  }
+
+  await page.getByRole("button", { name: "Assign Staff" }).click();
+  await expect(page.getByRole("status")).toContainText("Assigned Staff role to afonso.caboz@gmail.com");
+  await expect(page.getByRole("button", { name: "Remove Staff" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Remove Staff" }).click();
+  await expect(page.getByRole("status")).toContainText("Removed Staff role from afonso.caboz@gmail.com");
+  await expect(page.getByRole("button", { name: "Assign Staff" })).toBeVisible();
+
+  failNext = true;
+  await page.getByRole("button", { name: "Refresh" }).click();
+  await expect(page.locator('.alert[role="alert"]')).toContainText("Auth0 Management API request failed (HTTP 400: invalid_query_string).");
+});
+
 test("cross-origin POST is rejected by the proxy", async ({ page, context }) => {
   await signIn(context, "staff");
   await page.goto("/");

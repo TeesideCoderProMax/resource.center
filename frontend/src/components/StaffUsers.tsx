@@ -17,7 +17,8 @@ async function staffUsersFetch<T>(url: string, method: "GET" | "POST" | "DELETE"
   if (!res.ok) {
     const err = data as Partial<ApiError> | null;
     const correlationId = res.headers.get("x-correlation-id") ?? err?.correlationId ?? null;
-    throw new ApiClientError(errorMessage(res.status, err), res.status, err?.error, correlationId);
+    const message = err?.error === "AuthUnavailable" && err.message ? err.message : errorMessage(res.status, err);
+    throw new ApiClientError(message, res.status, err?.error, correlationId);
   }
   return data as T;
 }
@@ -79,68 +80,85 @@ export function StaffUsers() {
   return (
     <div className="admin-layout">
       <StaffSidebar activePage="users" userCount={users ? users.length : undefined} />
-      <div className="admin-main stack-lg">
-        <div className="row wrap">
+      <div className="admin-main">
+        <section aria-labelledby="users-page-h" className="page-head">
           <div>
-            <nav aria-label="Breadcrumb" className="small muted">
-              <ol className="breadcrumb">
-                <li><Link href="/staff/dashboard">Staff</Link></li>
-                <li aria-hidden="true">/</li>
+            <nav aria-label="Breadcrumbs" className="crumbs">
+              <ol>
+                <li><Link href="/"><Icon name="home" size={14} /> Catalog</Link></li>
+                <li><Link href="/staff/dashboard">Staff Admin</Link></li>
                 <li><Link href="/staff/users" aria-current="page" className="accent">Users &amp; roles</Link></li>
               </ol>
             </nav>
-            <h1>Users &amp; roles</h1>
+            <h1 id="users-page-h">Users &amp; roles</h1>
             <p className="muted">
               New sign-ups receive the Student role automatically. Assign or remove Staff access for registered users below.
               Role changes take effect on the user&apos;s next sign-in.
             </p>
           </div>
-          <button type="button" className="btn btn-ghost" onClick={() => void load()}>
-            <Icon name="refresh" size={16} /> Refresh
-          </button>
-        </div>
+          <div className="row-start">
+            <button type="button" className="btn" onClick={() => void load()}>
+              <Icon name="refresh" /> Refresh
+            </button>
+          </div>
+        </section>
 
-        <Notice notice={error} />
         <Notice notice={notice} />
+        <Notice notice={error} />
 
-        <div className="glass panel stack">
-          <div className="row wrap">
-            <label className="search-box" aria-label="Search users">
-              <Icon name="search" size={16} />
+        <section aria-labelledby="users-table-h" className="glass panel-lg">
+          <div className="row row-wrap">
+            <div>
+              <h2 id="users-table-h" className="h-sm"><Icon name="user" /> Registered users</h2>
+              <p className="muted small">Assign or remove Staff privileges for accounts registered in Auth0.</p>
+            </div>
+            {users && <span className="pill pill-accent">{filtered.length} of {users.length} shown</span>}
+          </div>
+
+          <div className="filters">
+            <div className="grow">
+              <label htmlFor="users-find" className="field-label">Find user</label>
               <input
+                id="users-find"
                 type="search"
                 placeholder="Search by name or email..."
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
-            </label>
-            <div className="row" role="group" aria-label="Filter by role">
-              {(["ALL", "STAFF", "STUDENT"] as const).map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  className={roleFilter === f ? "btn btn-primary" : "btn btn-ghost"}
-                  onClick={() => setRoleFilter(f)}
-                >
-                  {f === "ALL" ? "All" : f === "STAFF" ? "Staff" : "Students"}
-                </button>
-              ))}
+            </div>
+            <div>
+              <span className="field-label" id="users-role-filter-label">Role</span>
+              <div className="row-start" role="group" aria-labelledby="users-role-filter-label">
+                {(["ALL", "STAFF", "STUDENT"] as const).map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    className="btn"
+                    aria-pressed={roleFilter === f}
+                    onClick={() => setRoleFilter(f)}
+                  >
+                    {f === "ALL" ? "All" : f === "STAFF" ? "Staff" : "Students"}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
           {!users && !error ? (
-            <p className="muted">Loading registered users...</p>
+            <p className="muted" role="status">Loading registered users…</p>
+          ) : users === null ? (
+            <p className="muted small">Registered users could not be loaded. Use Refresh to try again.</p>
           ) : filtered.length === 0 ? (
-            <p className="muted">No registered users match your filter.</p>
+            <p className="muted small">No registered users match your filter.</p>
           ) : (
             <div className="table-wrap">
-              <table className="table">
+              <table aria-label="Registered users">
                 <thead>
                   <tr>
-                    <th>User</th>
-                    <th>Roles</th>
-                    <th>Last sign-in</th>
-                    <th>Actions</th>
+                    <th scope="col">User</th>
+                    <th scope="col">Roles</th>
+                    <th scope="col">Last sign-in</th>
+                    <th scope="col">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -155,15 +173,18 @@ export function StaffUsers() {
                           {u.email && u.email !== u.name && <div className="small muted">{u.email}</div>}
                         </td>
                         <td>
-                          <div className="row wrap">
+                          <div className="pills">
                             {u.roles.length > 0 ? (
                               u.roles.map((r) => (
-                                <span key={r} className={`badge${r === "staff" ? " accent" : ""}`}>
+                                <span
+                                  key={r}
+                                  className={`pill ${r === "staff" ? "pill-accent" : "pill-plain"}`}
+                                >
                                   {r}
                                 </span>
                               ))
                             ) : (
-                              <span className="badge">no role</span>
+                              <span className="pill pill-out">no role</span>
                             )}
                           </div>
                         </td>
@@ -171,13 +192,13 @@ export function StaffUsers() {
                         <td>
                           {hasStaff ? (
                             isSelf ? (
-                              <button type="button" className="btn btn-ghost" disabled>
+                              <button type="button" className="btn" disabled>
                                 You
                               </button>
                             ) : (
                               <button
                                 type="button"
-                                className="btn btn-ghost"
+                                className="btn"
                                 disabled={busy}
                                 onClick={() => void toggleStaff(u, false)}
                               >
@@ -187,7 +208,7 @@ export function StaffUsers() {
                           ) : (
                             <button
                               type="button"
-                              className="btn btn-primary"
+                              className="btn primary"
                               disabled={busy}
                               onClick={() => void toggleStaff(u, true)}
                             >
@@ -202,7 +223,7 @@ export function StaffUsers() {
               </table>
             </div>
           )}
-        </div>
+        </section>
       </div>
     </div>
   );

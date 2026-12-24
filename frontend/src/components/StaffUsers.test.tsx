@@ -46,9 +46,11 @@ test("renders users, filters, assigns and removes Staff role, and protects self"
   });
   vi.stubGlobal("fetch", fetchMock);
 
-  render(<StaffUsers />);
+  const { container } = render(<StaffUsers />);
 
   expect(await screen.findByText("Afonso Caboz")).toBeInTheDocument();
+  expect(container.querySelector(".wrap")).toBeNull();
+  expect(container.querySelector("nav.crumbs")).not.toBeNull();
   expect(screen.getByRole("button", { name: "You" })).toBeDisabled();
 
   fireEvent.click(screen.getByRole("button", { name: "Assign Staff" }));
@@ -58,4 +60,27 @@ test("renders users, filters, assigns and removes Staff role, and protects self"
   fireEvent.click(screen.getByRole("button", { name: "Remove Staff" }));
   expect(await screen.findByText(/Removed Staff role from afonso.caboz@gmail.com/)).toBeInTheDocument();
   expect(await screen.findByRole("button", { name: "Assign Staff" })).toBeInTheDocument();
+});
+
+test("shows upstream Management API error banner and distinct load-failure state", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          error: "AuthUnavailable",
+          message: "Auth0 Management API request failed (HTTP 400: invalid_query_string).",
+        }),
+        { status: 502, headers: { "content-type": "application/json" } },
+      ),
+    ),
+  );
+
+  render(<StaffUsers />);
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Auth0 Management API request failed (HTTP 400: invalid_query_string).",
+  );
+  expect(screen.getByText("Registered users could not be loaded. Use Refresh to try again.")).toBeInTheDocument();
+  expect(screen.queryByText("No registered users match your filter.")).toBeNull();
 });

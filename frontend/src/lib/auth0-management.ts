@@ -69,6 +69,27 @@ export function validateUserId(userId: string): string {
   return trimmed;
 }
 
+async function extractAuth0ErrorDetail(res: Response): Promise<string> {
+  const raw = await res.text().catch(() => "");
+  if (!raw) return "";
+  let detail = raw;
+  try {
+    const parsed = JSON.parse(raw) as {
+      errorCode?: string;
+      error?: string;
+      error_description?: string;
+      message?: string;
+    };
+    const parts = [parsed.errorCode, parsed.error, parsed.error_description ?? parsed.message].filter(
+      (p): p is string => typeof p === "string" && p.trim().length > 0,
+    );
+    if (parts.length > 0) detail = parts.join(": ");
+  } catch {
+    // Non-JSON upstream response; keep sanitized snippet below.
+  }
+  return detail.replace(/[\r\n\t\x00-\x1f\x7f]+/g, " ").trim().slice(0, 180);
+}
+
 async function getManagementToken(): Promise<{ domain: string; token: string }> {
   const { domain, clientId, clientSecret } = managementConfig();
   if (!domain || !clientId || !clientSecret) {
@@ -91,8 +112,12 @@ async function getManagementToken(): Promise<{ domain: string; token: string }> 
     cache: "no-store",
   });
   if (!res.ok) {
+    const detail = await extractAuth0ErrorDetail(res);
+    console.error("[auth0-management] /oauth/token failed", { status: res.status, detail });
     throw new ManagementApiError(
-      `Could not authenticate with Auth0 Management API (HTTP ${res.status}).`,
+      detail
+        ? `Could not authenticate with Auth0 Management API (HTTP ${res.status}: ${detail}).`
+        : `Could not authenticate with Auth0 Management API (HTTP ${res.status}).`,
       502,
       "AuthUnavailable",
     );
@@ -118,10 +143,20 @@ async function mgmtFetch<T>(path: string, init?: RequestInit): Promise<T> {
     cache: "no-store",
   });
   if (!res.ok) {
+    const detail = await extractAuth0ErrorDetail(res);
+    console.error("[auth0-management] API request failed", {
+      method: init?.method ?? "GET",
+      path,
+      status: res.status,
+      detail,
+    });
+    const isNotFound = res.status === 404;
     throw new ManagementApiError(
-      `Auth0 Management API request failed (HTTP ${res.status}).`,
-      res.status >= 400 && res.status < 500 ? res.status : 502,
-      res.status === 404 ? "NotFound" : "AuthUnavailable",
+      detail
+        ? `Auth0 Management API request failed (HTTP ${res.status}: ${detail}).`
+        : `Auth0 Management API request failed (HTTP ${res.status}).`,
+      isNotFound ? 404 : 502,
+      isNotFound ? "NotFound" : "AuthUnavailable",
     );
   }
   if (res.status === 204) return undefined as T;
@@ -129,9 +164,20 @@ async function mgmtFetch<T>(path: string, init?: RequestInit): Promise<T> {
   return (text ? JSON.parse(text) : undefined) as T;
 }
 
+async function fetchAllPages<T>(basePath: string, perPage = 50, maxPages = 4): Promise<T[]> {
+  const items: T[] = [];
+  const sep = basePath.includes("?") ? "&" : "?";
+  for (let page = 0; page < maxPages; page += 1) {
+    const pageItems = await mgmtFetch<T[]>(`${basePath}${sep}per_page=${perPage}&page=${page}`);
+    items.push(...pageItems);
+    if (pageItems.length < perPage) break;
+  }
+  return items;
+}
+
 async function getRoleIds(): Promise<RoleIds> {
   if (roleIdsCache) return roleIdsCache;
-  const roles = await mgmtFetch<RawAuth0Role[]>("roles");
+  const roles = await mgmtFetch<RawAuth0Role[]>("roles?per_page=50");
   const staff = roles.find((r) => r.name.toLowerCase() === "staff")?.id ?? null;
   const student = roles.find((r) => r.name.toLowerCase() === "student")?.id ?? null;
   if (!staff) {
@@ -144,14 +190,12 @@ async function getRoleIds(): Promise<RoleIds> {
 export async function listRegisteredUsers(): Promise<ManagedUser[]> {
   const roleIds = await getRoleIds();
   const [users, staffMembers, studentMembers] = await Promise.all([
-    mgmtFetch<RawAuth0User[]>(
-      "users?per_page=100&sort=created_at:-1&fields=user_id,email,name,created_at,last_login,logins_count&include_fields=true",
+    fetchAllPages<RawAuth0User>(
+      "users?sort=created_at:-1&fields=user_id,email,name,created_at,last_login,logins_count&include_fields=true&search_engine=v3",
     ),
-    mgmtFetch<{ user_id: string }[]>(`roles/${encodeURIComponent(roleIds.staff)}/users?per_page=100&fields=user_id`),
+    fetchAllPages<{ user_id: string }>(`roles/${encodeURIComponent(roleIds.staff)}/users`),
     roleIds.student
-      ? mgmtFetch<{ user_id: string }[]>(
-          `roles/${encodeURIComponent(roleIds.student)}/users?per_page=100&fields=user_id`,
-        )
+      ? fetchAllPages<{ user_id: string }>(`roles/${encodeURIComponent(roleIds.student)}/users`)
       : Promise.resolve([]),
   ]);
 
@@ -179,17 +223,17 @@ export async function listRegisteredUsers(): Promise<ManagedUser[]> {
 export async function assignStaffRole(userId: string): Promise<void> {
   const validId = validateUserId(userId);
   const roleIds = await getRoleIds();
-  await mgmtFetch<void>(`roles/${encodeURIComponent(roleIds.staff)}/users`, {
+  await mgmtFetch<void>(`users/${encodeURIComponent(validId)}/roles`, {
     method: "POST",
-    body: JSON.stringify({ users: [validId] }),
+    body: JSON.stringify({ roles: [roleIds.staff] }),
   });
 }
 
 export async function removeStaffRole(userId: string): Promise<void> {
   const validId = validateUserId(userId);
   const roleIds = await getRoleIds();
-  await mgmtFetch<void>(`roles/${encodeURIComponent(roleIds.staff)}/users`, {
+  await mgmtFetch<void>(`users/${encodeURIComponent(validId)}/roles`, {
     method: "DELETE",
-    body: JSON.stringify({ users: [validId] }),
+    body: JSON.stringify({ roles: [roleIds.staff] }),
   });
 }
