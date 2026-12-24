@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AddToBag, AvailabilityPill, DevicePreview, LoanPeriod, ReserveActions, type AvailabilityCheckStatus } from "@/components/DeviceCard";
 import { Icon, type IconName } from "@/components/Icon";
+import { RegisterTrigger } from "@/components/RegisterPolicyModal";
 import { useBag } from "@/lib/bag";
 import {
   addIsoDays,
@@ -226,12 +227,15 @@ export function DeviceDetail({
     }
   }
 
+  const deviceReturnTo = !isFutureStartDate(startDate) && days === 1
+    ? `/devices/${encodeURIComponent(item.id)}`
+    : `/devices/${encodeURIComponent(item.id)}?startDate=${encodeURIComponent(startDate)}&days=${days}`;
+
   const effectiveSignInHref = (() => {
     if (!signInHref) return null;
     if (!isFutureStartDate(startDate) && days === 1) return signInHref;
     const url = new URL(signInHref, "http://localhost");
-    const returnTo = `/devices/${encodeURIComponent(item.id)}?startDate=${encodeURIComponent(startDate)}&days=${days}`;
-    url.searchParams.set("returnTo", returnTo);
+    url.searchParams.set("returnTo", deviceReturnTo);
     return `${url.pathname}${url.search}`;
   })();
 
@@ -362,7 +366,10 @@ export function DeviceDetail({
                 />
               </>
             ) : effectiveSignInHref ? (
-              <a className="btn primary wide" href={effectiveSignInHref}>Sign in to reserve or subscribe</a>
+              <>
+                <a className="btn primary wide" href={effectiveSignInHref}>Sign in to reserve or subscribe</a>
+                <RegisterTrigger returnTo={deviceReturnTo} label="New user? Review data policy & register" className="btn wide" />
+              </>
             ) : (
               <p className="muted small">Reserving needs a student or staff account.</p>
             )}

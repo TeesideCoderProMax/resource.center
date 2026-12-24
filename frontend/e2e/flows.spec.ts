@@ -498,3 +498,158 @@ test("navbar theme toggle runs a smooth view transition and respects reduced mot
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   expect(await page.evaluate(() => (window as Window & { __vtCalls?: number }).__vtCalls)).toBe(2);
 });
+
+test("anonymous visitor accepts cookie and data privacy policy and reviews /privacy", async ({ browser }) => {
+  const anonContext = await browser.newContext();
+  const page = await anonContext.newPage();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${BASE_URL}/`);
+  const banner = page.getByRole("complementary", { name: "Cookie & data privacy" });
+  await expect(banner).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await banner.getByRole("link", { name: "Read policy" }).click();
+  await expect(page).toHaveURL(/\/privacy$/);
+  await expect(page.getByRole("heading", { name: "Cookie & Data Privacy Policy" })).toBeVisible();
+  const storageTable = page.getByRole("table", { name: "Cookies and browser storage used by Campus Device Hub" });
+  await expect(storageTable).toContainText("__session");
+  await expect(storageTable).toContainText("theme");
+  await expect(storageTable).toContainText("loan-bag:v1");
+  await expect(page.getByRole("heading", { name: "Personal data for registered accounts" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Accept policy" }).click();
+  await expect(banner).toBeHidden();
+  await expect(page.getByText("Accepted", { exact: true })).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole("complementary", { name: "Cookie & data privacy" })).toHaveCount(0);
+  await page.goto(`${BASE_URL}/`);
+  await expect(page.getByRole("complementary", { name: "Cookie & data privacy" })).toHaveCount(0);
+  await anonContext.close();
+
+  const signedInContext = await browser.newContext();
+  await signIn(signedInContext, "student");
+  const signedInPage = await signedInContext.newPage();
+  await signedInPage.goto(`${BASE_URL}/`);
+  await expect(signedInPage.getByRole("complementary", { name: "Cookie & data privacy" })).toHaveCount(0);
+  await signedInContext.close();
+});
+
+test("register shows data policy before redirecting to Auth0 sign-up", async ({ page }) => {
+  const authUrls: string[] = [];
+  await page.route("**/auth/login*", async (route) => {
+    authUrls.push(route.request().url());
+    await route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><html><body>Auth0 stub</body></html>" });
+  });
+
+  await page.goto("/");
+  await page.getByRole("banner").getByRole("button", { name: "Register" }).click();
+  const dialog = page.locator("dialog[open]");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Data privacy policy before registering" })).toBeVisible();
+  const modalSubmit = dialog.getByRole("button", { name: "Accept & continue to registration" });
+  await expect(modalSubmit).toBeDisabled();
+  await dialog.getByRole("checkbox").check();
+  await expect(modalSubmit).toBeEnabled();
+  await Promise.all([
+    page.waitForURL(/\/auth\/login\?screen_hint=signup$/),
+    modalSubmit.click(),
+  ]);
+  expect(authUrls[0]).toBe(`${BASE_URL}/auth/login?screen_hint=signup`);
+
+  await page.goto("/register?returnTo=%2Freservations");
+  await expect(page.getByRole("heading", { name: "Data privacy policy before registering" })).toBeVisible();
+  const pageSubmit = page.getByRole("button", { name: "Accept & continue to registration" });
+  await expect(pageSubmit).toBeDisabled();
+  await page.getByRole("checkbox").check();
+  await expect(pageSubmit).toBeEnabled();
+  await Promise.all([
+    page.waitForURL(/\/auth\/login\?screen_hint=signup&returnTo=%2Freservations$/),
+    pageSubmit.click(),
+  ]);
+  expect(authUrls[1]).toBe(`${BASE_URL}/auth/login?screen_hint=signup&returnTo=%2Freservations`);
+});
+
+test("new user who registers via Auth0 login switch must accept data policy after registration", async ({ browser }) => {
+  const ctx = await browser.newContext();
+  await signIn(ctx, "student", { policyAccepted: false });
+  const page = await ctx.newPage();
+
+  await page.goto(`${BASE_URL}/`);
+  const dialog = page.locator("dialog[open]");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Accept the data privacy policy to continue" })).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "Sign out" })).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await expect(
+    dialog.getByText("Accept the data privacy policy or sign out to close this dialog."),
+  ).toBeVisible();
+
+  const blocked = await page.request.post(`${BASE_URL}/api/loan/reservations`, {
+    headers: { origin: BASE_URL },
+    data: { modelId: "dell-latitude-7440", loanDurationDays: 1 },
+  });
+  expect(blocked.status()).toBe(403);
+  expect((await blocked.json()).error).toBe("DataPolicyNotAccepted");
+
+  const acceptBtn = dialog.getByRole("button", { name: "Accept & continue" });
+  await expect(acceptBtn).toBeDisabled();
+  await dialog.getByRole("checkbox").check();
+  await expect(acceptBtn).toBeEnabled();
+  await Promise.all([
+    page.waitForResponse((r) => r.url().endsWith("/api/privacy/accept") && r.status() === 200),
+    acceptBtn.click(),
+  ]);
+  await expect(dialog).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+
+  const allowed = await page.request.post(`${BASE_URL}/api/loan/reservations`, {
+    headers: { origin: BASE_URL },
+    data: { modelId: "dell-latitude-7440", loanDurationDays: 1 },
+  });
+  expect(allowed.status()).toBe(201);
+  await ctx.close();
+});
+
+test("user who accepts via Register modal is not prompted again after Auth0 sign-up", async ({ browser }) => {
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+
+  await page.route("**/auth/login*", async (route) => {
+    await route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><html><body>Auth0 stub</body></html>" });
+  });
+
+  await page.goto(`${BASE_URL}/`);
+  await page.getByRole("banner").getByRole("button", { name: "Register" }).click();
+  const modal = page.locator("dialog[open]");
+  await modal.getByRole("checkbox").check();
+  await Promise.all([
+    page.waitForResponse((r) => r.url().endsWith("/api/privacy/pre-register") && r.status() === 200),
+    page.waitForURL(/\/auth\/login\?screen_hint=signup$/),
+    modal.getByRole("button", { name: "Accept & continue to registration" }).click(),
+  ]);
+
+  await signIn(ctx, "student", { policyAccepted: false });
+  await Promise.all([
+    page.waitForResponse((r) => r.url().endsWith("/api/privacy/accept") && r.status() === 200),
+    page.goto(`${BASE_URL}/`),
+  ]);
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+
+  await page.goto(`${BASE_URL}/devices/dell-latitude-7440`);
+  const allowed = await page.request.post(`${BASE_URL}/api/loan/reservations`, {
+    headers: { origin: BASE_URL },
+    data: { modelId: "dell-latitude-7440", loanDurationDays: 1 },
+  });
+  expect(allowed.status()).toBe(201);
+  await ctx.close();
+});

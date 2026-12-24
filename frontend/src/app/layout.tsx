@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { AppHeader } from "@/components/AppHeader";
+import { CookieConsentBanner } from "@/components/CookieConsentBanner";
+import { PostAuthPolicyGate } from "@/components/PostAuthPolicyGate";
 import { BagProvider } from "@/lib/bag";
 import { getViewer } from "@/lib/viewer";
 import { themeInitScript } from "@/components/ThemeToggle";
@@ -33,10 +36,18 @@ export default async function RootLayout({
           <footer className="foot">
             <div className="foot-inner">
               <span className="foot-brand">Campus Device Hub</span>
+              <Link className="small" href="/privacy">Privacy &amp; cookies</Link>
               <a className="small" href="/image-credits">Image credits</a>
               <span className="muted small">Resource Center device loans · environment: {envName}</span>
             </div>
           </footer>
+          <CookieConsentBanner signedIn={viewer.signedIn} />
+          <PostAuthPolicyGate
+            signedIn={viewer.signedIn}
+            dataPolicyAccepted={Boolean(viewer.dataPolicyAccepted)}
+            hasPendingPreRegisterConsent={Boolean(viewer.hasPendingPreRegisterConsent)}
+            email={viewer.email}
+          />
         </BagProvider>
       </body>
     </html>

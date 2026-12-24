@@ -7,6 +7,10 @@ export interface Viewer {
   signedIn: boolean;
   email: string | null;
   roles: string[];
+  sub?: string | null;
+  dataPolicyAccepted?: boolean;
+  dataPolicyAcceptedAt?: string | null;
+  hasPendingPreRegisterConsent?: boolean;
 }
 
 export type Access = "ok" | "auth-not-configured" | "sign-in" | "no-role" | "forbidden";
