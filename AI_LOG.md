@@ -4721,7 +4721,7 @@ Updated `semver` from `7.8.5` to `7.8.6` in `frontend/package-lock.json` via `np
 
 ### Validation and outcome
 
-Passed all local CI/Deploy workflow equivalents before pushing: `CI=true make check` (`catalogue-check`, 17 `release-test` tests, `backend-fmt`, `backend-lint`, `backend-test`, `frontend-typecheck`, `frontend-test` 18/18 files 76/76 tests, `frontend-build`, `frontend-audit` 0 vulnerabilities, `frontend-e2e` 18/18 Playwright tests, `infra-fmt`, `infra-validate ENV=production`), `make backend-test-postgres` (12/12 PostgreSQL integration tests), `make docker-build`, and `make image-test` (36 runtime catalogue records and product images verified). GitHub Actions CI/Deploy run check pending 10-minute timer.
+Passed all local CI/Deploy workflow equivalents before pushing: `CI=true make check` (`catalogue-check`, 17 `release-test` tests, `backend-fmt`, `backend-lint`, `backend-test`, `frontend-typecheck`, `frontend-test` 18/18 files 76/76 tests, `frontend-build`, `frontend-audit` 0 vulnerabilities, `frontend-e2e` 18/18 Playwright tests, `infra-fmt`, `infra-validate ENV=production`), `make backend-test-postgres` (12/12 PostgreSQL integration tests), `make docker-build`, and `make image-test` (36 runtime catalogue records and product images verified). Verified GitHub Actions on pushed commit `cb8f5df9fee3d08428abb851b9bacea497e62da8`: `CI` run `50348319520` succeeded (Rust Backend 48s, Next.js Frontend 1m25s, Terraform 18s, Multi-stage Container Builds 2m13s) and `Deploy Production` run `50348319522` succeeded (`verify` 3m11s, `release` 6m45s).
 
 
 ## 222 — 2026-12-18 — Explain task stall and resume local CI checks and commit workflow
@@ -4739,3 +4739,141 @@ Explained that the previous turn stalled because a response attempt exceeded the
 ### Validation and outcome
 
 Verified alongside entry `221`: `CI=true make check`, `make backend-test-postgres`, `make docker-build`, and `make image-test` all exited 0 prior to committing and pushing.
+
+
+## 223 — 2026-12-18 — Confirm GitHub CI and Deploy Production completion
+
+### Exact input prompt
+
+```text
+go ahead and continue
+```
+
+### Change summary
+
+Checked GitHub Actions runs on `main` for pushed commit `cb8f5df9fee3d08428abb851b9bacea497e62da8` and updated `AI_LOG.md` entry `221` with the verified run IDs and conclusions. No project files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+Verified via `gh run list --branch main --limit 6` and `gh run view`: `CI` run `50348319520` (`completed / success`: Rust Backend 48s, Next.js Frontend 1m25s, Terraform 18s, Multi-stage Container Builds 2m13s) and `Deploy Production` run `50348319522` (`completed / success`: `verify` 3m11s, `release` 6m45s).
+
+
+## 224 — 2026-12-24 — Configure Azure Container Apps scale-to-zero with 30-minute cooldown
+
+### Exact input prompt
+
+```text
+Hi, i want to make the instances in azure scale down to zero. Make the time it takes to scale down to zero from the last request be 30min
+```
+
+### Change summary
+
+Updated `azurerm_container_app.loan_api`, `azurerm_container_app.web`, and `azurerm_container_app.notifications` in `infra/workloads/main.tf` to set `min_replicas = 0` and `cooldown_period_in_seconds = 1800` (30 minutes), preserving existing `max_replicas` (`2`, `3`, `1`) and scale rules.
+
+### Validation and outcome
+
+Passed `make infra-fmt`, offline `terraform -chdir=infra/workloads init -backend=false -input=false -lockfile=readonly -plugin-dir="$PWD/infra/workloads/.terraform/providers"` + `terraform -chdir=infra/workloads validate` using a clean scratch `TF_DATA_DIR` against pinned `hashicorp/azurerm` `v4.81.0` (`Success! The configuration is valid.`), and `make release-test` (17/17 tests passed). `make infra-validate ENV=production` failed on `bootstrap` because local `TF_DATA_DIR` (`infra/bootstrap/.terraform/production`) points at remote Azure state and the local Azure CLI MFA token is expired (`AADSTS50078`). Changes are updated and validated in Terraform IaC only and are not yet deployed to live Azure (`az` CLI MFA is expired and changes are uncommitted/unpushed).
+
+
+## 225 — 2026-12-24 — Block future availability for units with overdue loans
+
+### Exact input prompt
+
+```text
+So i have one example of a bug that needes fixing. I have the anker-555 item that is with someone but it is flaged as overdue [Image #1] , the other 2 items are in maintenance mode. For this same item, when i reserve for the same day it shows as unavailable [Image #2]  but for a next day it shows as available [Image #3] .
+
+Let's make the function that checks the availability block future dates if it is flaged as overdue and no other items of that model are available for that date.
+```
+
+### Change summary
+
+Updated window availability checks in `backend/crates/loan-service` (`domain.rs`, `application.rs`, `infrastructure.rs`, `test_support.rs`) and `frontend/fake/loan-api.mjs` so any open (`RESERVED` or `COLLECTED`) overdue reservation (`due_at < now`) blocks its specific unit for future dates until returned, while other non-maintenance free units of the same model stay bookable. Added domain, application, HTTP contract, real PostgreSQL, and Playwright E2E regression tests across `domain.rs`, `test_support.rs`, `presentation.rs`, `postgres_tests.rs`, and `frontend/e2e/flows.spec.ts`.
+
+### Validation and outcome
+
+Passed `make backend-fmt`, `make backend-lint`, `make backend-test` (`loan-service`: 29 passed / 13 ignored `postgres_tests`; `notifications-worker`: 20 passed / 1 ignored `cosmos_tests`; `rc-shared`: 3 passed), `make backend-test-postgres` (13/13 passed including `postgres_tests_overdue_loan_blocks_future_availability_until_returned`), `make frontend-typecheck`, `make frontend-test` (18/18 files, 76/76 tests), `make frontend-build`, and `CI=true make frontend-e2e` (19/19 Playwright tests). Live Azure Production is not yet redeployed and will pick up the backend fix on the next push/deployment; prior uncommitted edits in `infra/workloads/main.tf` and `AI_LOG.md` were preserved untouched.
+
+
+## 226 — 2026-12-24 — Edit demo video with app-colored captions, audio enhancement, and autoscale legend
+
+### Exact input prompt
+
+```text
+Edit this video. Add a transcription using the app colors for the letters, enhance the audio and add a noticable "* scale automatically" legend when i say "... they all scale to zero." @/home/cabozzz/Videos/screenrecording-2026-12-24_10-22-49.mp4
+```
+
+### Change summary
+
+Created an editable HyperFrames project at `/home/cabozzz/Videos/resource-center-demo-edit` and rendered `/home/cabozzz/Videos/screenrecording-2026-12-24_10-22-49-edited.mp4` (`1920×1154`, 30 fps, `302.6s`, 72.3 MB) with cleaned Channel-1 two-pass audio enhancement (removing Channel 2's `-0.4675` DC offset/crackles, high-pass, declick, denoise, EQ, compression, and `-16.0 LUFS` loudness normalization), audited word-level captions styled in Campus Device HUB colors (`Plus Jakarta Sans`, `#0f172a`/`#1d4ed8` on `#dbeafe`/`#475569`) placed clear of the bottom-right webcam, and a prominent animated `* scale automatically` badge (`Space Grotesk`) from `99.05s` to `106.05s` tied to `All scale to zero* and use`. No repository project files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+Passed `faster-whisper` (`large-v3`, local cache) transcription and manual audit (478 words across 106 caption groups; dropped duplicate hallucinations at segments 22 and 55), `hyperframes check --json` (0 errors, 0 warnings, 19/19 contrast checks, 599 craft samples), snapshot inspection (`5, 99.5, 100.8, 106.5, 180, 298` s), `hyperframes render` (9,078 frames in 2m 8.3s on hardware GPU BeginFrame capture), `ffprobe` (`h264 1920×1154 30fps`, `aac 48 kHz stereo`, `302.600s` both streams), final `ebur128`/`astats` (`-16.0 LUFS`, `LRA 4.7 LU`, peak `-1.4 dBFS`, DC offset `-0.000034`, 0 NaNs), and decoded final-frame visual checks at `100.5s` and `180s`. Material note: local `az`/audio listening is unavailable to an automated agent, so audio enhancement was validated via EBU R128, DC offset, noise-floor, and SNR measurements (`21.5 dB` vs `14.6 dB` raw).
+
+
+## 227 — 2026-12-24 — Add cough and goodbye emojis to demo video captions
+
+### Exact input prompt
+
+```text
+Awesome! In the moment i cough in 3:58 can you add a coughing emoji in the transcription area and at the end when i say goodbye, add a smile and a sun emoji
+```
+
+### Change summary
+
+Updated `/home/cabozzz/Videos/resource-center-demo-edit/assets/captions-data.json` and `compositions/captions.html` to insert a coughing-emoji caption (`cg-cough`, `🤧` U+1F927) at `238.35–239.45s` synced to the cough bursts (`238.45–238.96s`, double-shake animation matching both peaks) and append smile and sun emojis (`😊` U+1F60A at `300.52–300.92s`, `☀️` U+2600 U+FE0F at `300.72–301.14s`) to `cg-105` (`"That's it for now"`, extended to `302.35s`), styled with `font-family: "Plus Jakarta Sans", emoji, sans-serif;` and vertical centering for full-color Noto Color Emoji rendering. Re-rendered `/home/cabozzz/Videos/screenrecording-2026-12-24_10-22-49-edited.mp4` (`1920×1154`, 30 fps, `302.6s`, 72.3 MB) without touching `index.html`, `compositions/scale-legend.html`, `assets/source.mp4`, `assets/audio-enhanced.wav`, or the raw recording. No repository project files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+Passed `hyperframes check --json` (exit 0; 0 errors, 0 warnings; layout 9 samples, contrast 19/19, craft 599 samples), visual inspection of all 7 snapshots (`237.2, 238.68, 239.7, 299.5, 300.75, 301.6, 302.45` s) confirming crisp full-color Noto Color Emoji rendering and clean fade-out, `hyperframes render` (9,078 frames in 1m 55.9s on hardware GPU BeginFrame capture), `ffprobe` (`h264 1920×1154 30/1`, `aac 48000 Hz stereo`, both streams `302.600000s`, 75,824,803 bytes), visual inspection of decoded final MP4 frames at `238.68s` and `301.6s`, and `git status -s` confirming only `AI_LOG.md` changed from this request (pre-existing uncommitted backend/frontend/infra edits preserved). Note: audio was left unchanged from entry `226`; cough timing was matched via 25ms RMS/peak analysis of `assets/audio-enhanced.wav` and confirmed visually against the webcam frame at `238.68s`.
+
+
+## 228 — 2026-12-24 — Clarify written report requirements and AI policy
+
+### Exact input prompt
+
+```text
+Hi! What is asked of me in the written report? What does the AI policy say?
+```
+
+### Change summary
+
+Answered the user's questions directly from `/home/cabozzz/Downloads/cnd-cis3039-assessment-spec.docx` (Stage 4/5, Deliverables, Marking Criteria, Learning Outcomes), `/home/cabozzz/Downloads/ai_policy_cloud.pdf` (Teesside University Amber AI Permission Policy for Cloud Native DevOps), and `docs/assessment/submission-checklist.md`, covering the 1,500–2,000-word report scope/rubric (10% weight, five consequence dimensions) and permitted vs. prohibited AI usage (including mandatory declaration of tools/prompts and student-authored prose). No project files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+Verified the exact wording by extracting all paragraphs, tables, and footers from `/home/cabozzz/Downloads/cnd-cis3039-assessment-spec.docx` and reading both pages (text and visual render) of `/home/cabozzz/Downloads/ai_policy_cloud.pdf`, plus reading `docs/assessment/submission-checklist.md`. Confirmed with `tail -n 25 AI_LOG.md` and `git status -s` that only `AI_LOG.md` changed for this request while pre-existing uncommitted files remained untouched.
+
+
+## 229 — 2026-12-24 — Fix empty Staff Users page layout and Auth0 Management API calls
+
+### Exact input prompt
+
+```text
+Okay, in the admin panel in the live app the users section is empty: [Image #1]
+```
+
+### Change summary
+
+Fixed both root causes of the empty `/staff/users` page. In `frontend/src/components/StaffUsers.tsx`, replaced the `.row.wrap` layout collision (`.wrap` in `globals.css` sets `min-height: 100vh; display: flex; flex-direction: column;`, pushing Refresh, error notices, and the users panel below the viewport), unstyled `.breadcrumb` markup, narrow `.panel`, and nonexistent utility classes with the Staff Admin design system classes (`.page-head`, `nav.crumbs`, `.glass.panel-lg`, `.filters`, `.row.row-wrap`, `.btn`, `.btn.primary`, `.pills`/`.pill.*`), added distinct loading/load-failure/empty-filter states, and preserved server-provided `AuthUnavailable` messages. In `frontend/src/lib/auth0-management.ts`, removed the unsupported `fields=user_id` parameter from `GET /api/v2/roles/{id}/users`, capped `per_page=50` with bounded multi-page fetching (up to 4 pages, plus `search_engine=v3` on `/users`), switched role assign/remove to `POST`/`DELETE /api/v2/users/{id}/roles` with `{ roles: [roleId] }`, logged safe upstream Auth0 error details server-side, and mapped upstream non-404 errors to `502 AuthUnavailable`. Updated tests in `frontend/src/lib/auth0-management.test.ts`, `frontend/src/components/StaffUsers.test.tsx`, and `frontend/e2e/flows.spec.ts`.
+
+### Validation and outcome
+
+Passed `--pcre2` class audit on `StaffUsers.tsx` (only `row-wrap` and `table-wrap`), `make frontend-typecheck`, `make frontend-test` (`18/18` files, `79/79` tests), `make frontend-build` (clean Next.js 16.4.6 production build), and `CI=true make frontend-e2e` (`20/20` Playwright tests, after scoping the error assertion to `.alert[role="alert"]` to avoid matching `#__next-route-announcer__`). Pre-existing uncommitted edits in `infra/workloads/main.tf`, `backend/...`, `frontend/fake/loan-api.mjs`, and `AI_LOG.md` were preserved untouched. Limitations: live Production (`maistempo.me`) will pick up the fix on the next commit/push deploy; local Auth0 CLI and Azure CLI sessions are expired, and `frontend/.env.local`'s `AUTH0_CLIENT_SECRET` returned HTTP `401 access_denied: Unauthorized` against `dev-1mxf8h3b7mphavlc.eu.auth0.com/oauth/token`, so live tenant `Client Credentials` grant status on `Resource Center Web` could not be re-verified directly.
+
+
+## 230 — 2026-12-24 — Commit and push pending infra, loan, web, and log changes
+
+### Exact input prompt
+
+```text
+commit
+```
+
+### Change summary
+
+Organized all pending workspace changes on `main` into four logical commits — Container Apps scale-to-zero (`infra/workloads/main.tf`), overdue loan future-availability blocking (`backend/crates/loan-service/src/{application,domain,infrastructure,postgres_tests,presentation,test_support}.rs`, `frontend/fake/loan-api.mjs`, and the overdue E2E test in `frontend/e2e/flows.spec.ts`), Staff Users page layout and Auth0 Management API fixes (`frontend/src/components/StaffUsers.{tsx,test.tsx}`, `frontend/src/lib/auth0-management.{ts,test.ts}`, and the Staff Users E2E test in `frontend/e2e/flows.spec.ts`), and `AI_LOG.md` (entries `223`–`230`, renumbering the colliding concurrent `228` heading to `229` while preserving its content verbatim) — and pushed to `origin/main`.
+
+### Validation and outcome
+
+Passed pre-commit checks: `make infra-fmt`, `make backend-fmt`, `make backend-lint`, `make backend-test` (`loan-service`: 29 passed / 13 ignored, `notifications-worker`: 20 passed / 1 ignored, `rc-shared`: 3 passed), `make frontend-typecheck`, `make frontend-test` (`18/18` files, `79/79` tests), and `make frontend-audit` (`0 vulnerabilities`). PostgreSQL integration tests, Playwright E2E, and live `terraform validate` were not re-run in this commit turn (prior results are recorded in entries `224`, `225`, and `229`). After committing all four groups and pushing to `origin/main`, `git status` is clean.
