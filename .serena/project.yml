@@ -121,7 +121,11 @@ initial_prompt: >-
   delete obsolete or redundant memory content/files. Update references in the same change;
   do not append correction chains or keep completed launch prompts. Keep core short and
   one canonical home per fact. Preserve unresolved checks, original sources, protected
-  historical documents and AI_LOG.md prompt history. Run serena memories check after updates.
+  historical documents and AI_LOG.md prompt history. On the "commit" workflow, finish
+  AI_LOG.md and hand off to Orca bot "bot:Commit Workflow" (unless you are Commit
+  Workflow or explicitly asked to commit directly, in which case stage, commit in logical
+  groups, push, babysit triggered GitHub Actions CI/deploy runs until completion, and
+  report the final result). Run serena memories check after updates.
 
 # time budget (seconds) per tool call for the retrieval of additional symbol information
 # such as docstrings or parameter information.

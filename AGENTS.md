@@ -65,11 +65,24 @@ this policy; do not reconstruct earlier prompts that are unavailable.
 
 ## Commit workflow
 
-When the user says "commit", stage the relevant changes, organize them into
-logical groups, create a separate commit for each group with a clear,
-professional message, then push the commits to the current branch's remote.
-Treat that request as authorization for the full stage → commit → push workflow.
-Review the changes before staging and preserve unrelated work.
+When the user says "commit", delegate the commit workflow to the Orca bot
+`Commit Workflow` (unless you are the `Commit Workflow` bot itself): finish
+updating `AI_LOG.md` first, then send a handoff via the session's Orca CLI
+(`"$ORCA_CLI_COMMAND" orchestration send --to "bot:Commit Workflow" --type handoff --subject "..." --body "..."`)
+including the repository path, branch, summary of pending changes, and
+validation run. Do not run `git commit` or `git push` directly unless you are
+`Commit Workflow` or the user explicitly asks you to commit directly instead
+of delegating.
+
+When executing commits directly (as `Commit Workflow` or on explicit override),
+stage the relevant changes, organize them into logical groups, create a
+separate commit for each group with a clear, professional message, then push
+the commits to the current branch's remote. Treat that request as
+authorization for the full stage → commit → push → watch CI workflow. Review
+the changes before staging and preserve unrelated work. After pushing, babysit
+all GitHub Actions runs triggered by the pushed commit (such as `CI` and, when
+triggered, `Deploy Production`) until they finish, then report the final
+status, job outcomes, and any failures back to the user.
 
 ## Architecture constraints
 
