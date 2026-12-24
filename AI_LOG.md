@@ -4877,3 +4877,211 @@ Organized all pending workspace changes on `main` into four logical commits — 
 ### Validation and outcome
 
 Passed pre-commit checks: `make infra-fmt`, `make backend-fmt`, `make backend-lint`, `make backend-test` (`loan-service`: 29 passed / 13 ignored, `notifications-worker`: 20 passed / 1 ignored, `rc-shared`: 3 passed), `make frontend-typecheck`, `make frontend-test` (`18/18` files, `79/79` tests), and `make frontend-audit` (`0 vulnerabilities`). PostgreSQL integration tests, Playwright E2E, and live `terraform validate` were not re-run in this commit turn (prior results are recorded in entries `224`, `225`, and `229`). After committing all four groups and pushing to `origin/main`, `git status` is clean.
+
+
+## 231 — 2026-12-24 — Check GitHub CI and Deploy Production run status
+
+### Exact input prompt
+
+```text
+Can you check if the github CI runned sucessfully?
+```
+
+### Change summary
+
+Checked GitHub Actions runs on `main` for pushed commit `18fcc88688ecb103aa23e4f5c1aea559b2cce7bf` via `gh run list` and `gh run view` and reported the exact job outcomes (`CI` run `51579579618` succeeded; `Deploy Production` run `51579579734` is still `in_progress` with `verify` succeeded and `release` running `Drain, migrate and seed, activate, then smoke`). No project files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+Verified via `gh run list --branch main --limit 2` and `gh run view` for runs `51579579618` (`completed / success`: Rust Backend 48s, Next.js Frontend 1m38s, Terraform 21s, Multi-stage Container Builds 2m34s) and `51579579734` (`verify` `completed / success` in 2m55s including real PostgreSQL; `release` `in_progress` on step `Drain, migrate and seed, activate, then smoke`, last updated `2026-12-24T11:57:44Z`), plus `git status -s` confirming only `AI_LOG.md` changed.
+
+
+## 232 — 2026-12-24 — Wait for Deploy Production run and verify outcome
+
+### Exact input prompt
+
+```text
+Great! Wait for it to finish and check if it was successfull.
+
+If not, fix it and push it.
+```
+
+### Change summary
+
+Watched GitHub Actions `Deploy Production` run `51579579734` for commit `18fcc88688ecb103aa23e4f5c1aea559b2cce7bf` until completion and verified the live production readiness endpoints. Both jobs succeeded, so no fix or push was required and no project files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+Passed `gh run watch 51579579734 --compact --interval 15 --exit-status` (exit 0) and `gh run view 51579579734` (`completed / success`: `verify` `2m55s` from `11:54:31Z` to `11:57:26Z`; `release` `6m41s` from `11:57:44Z` to `12:04:25Z`; updated `2026-12-24T12:04:26Z`). Live checks both returned HTTP `200` on version `18fcc88688ecb103aa23e4f5c1aea559b2cce7bf`: `https://api.maistempo.me/health/ready` (`status: ready`, `environment: production`, `auth0Configured: true`, `database: reachable`) and `https://maistempo.me/api/ready` (`status: ready`, `auth0Configured: true`, `appBaseUrlConfigured: true`, `loanApi: reachable`). Confirmed via `git status -s` that only `AI_LOG.md` is modified.
+
+
+## 233 — 2026-12-24 — Require babysitting GitHub CI in commit workflow instructions
+
+### Exact input prompt
+
+```text
+Add to the agents.md file and serena instructions that on the commit workflow, i want the agent to babysit the github CI and report back when it finishes
+```
+
+### Change summary
+
+Updated `AGENTS.md` (`## Commit workflow`), `.serena/project.yml` (`initial_prompt`), and `.serena/memories/task_completion.md` so the `"commit"` workflow requires babysitting all triggered GitHub Actions CI/deploy runs until completion and reporting final status, job outcomes, and any failures back to the user. Changes are left uncommitted.
+
+### Validation and outcome
+
+Passed `serena memories check` (`✓ No referential integrity issues found.`), YAML parse verification of `.serena/project.yml` using `serena`'s Python interpreter (`initial_prompt ok: True`; default system `python3` lacked `PyYAML`), and diff review of `AGENTS.md`, `.serena/project.yml`, and `.serena/memories/task_completion.md`. Confirmed via `git status -s` that only `AGENTS.md`, `.serena/project.yml`, `.serena/memories/task_completion.md`, and `AI_LOG.md` are modified.
+
+
+## 234 — 2026-12-24 — Update README.md with academic framing, logotype, index, architecture walkthrough, and AI tools
+
+### Exact input prompt
+
+```text
+Let's update the README.md file. Let's keep in mind this is an academic project. I want the project title, plus the logotype, an index at the begining and a walktrough trough the architecture. At the end list all AI tools that were used. In this section link the AI_LOG file.
+```
+
+### Change summary
+
+Rewrote `README.md` for the CIS3039-N academic submission with the project title and `frontend/public/brand/logo.png` logotype, a top Index with anchor links, a project overview, an architecture walkthrough embedding `1-context.png`, `2-container.png`, and `3-deployment.png` (noting the subsequent `d3b15c0` scale-to-zero update), stack/layout/local-verification/CI-CD sections, academic deliverables and current status (`2026-12-24`), and a closing AI Tools Used section linking `AI_LOG.md`. Pre-existing uncommitted edits in `.serena/memories/task_completion.md`, `.serena/project.yml`, and `AGENTS.md` were left untouched.
+
+### Validation and outcome
+
+Passed automated Python validation of `README.md`: `39` relative file/image links (`0` broken), `16` GitHub-normalized `#anchor` links (`0` broken), and structural assertions confirming the unstretched logotype at the top, `## Index` first, `## Architecture Walkthrough` with all three PNG diagrams, and `## AI Tools Used` last with the `AI_LOG.md` link and no Cursor false positive. `git status -s` confirmed only `README.md` and `AI_LOG.md` changed from this task alongside the pre-existing `.serena/*` and `AGENTS.md` modifications; `git diff --stat README.md` reported `193` insertions and `33` deletions. Note: `3-deployment.png` remains the `2026-12-18` export and was documented inline rather than re-exported.
+
+
+## 235 — 2026-12-24 — Report last architecture diagram changes
+
+### Exact input prompt
+
+```text
+Can you fetch the last changes we made at the diagrams?
+```
+
+### Change summary
+
+Inspected the latest architecture diagram commit `b4b80a3` (`2026-12-18`, `docs(architecture): refresh exported C4 architecture diagrams`), which updated `resource-center-c4.drawio` and re-exported `1-context.png`, `2-container.png`, and `3-deployment.png` (`4-stage2-plan.png` unchanged), and confirmed `origin/main` matches local `main` (`18fcc88`) with no newer unfetched diagram commits. No project files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+Read-only verification via `git log -n 10 --stat -- docs/architecture/diagrams/`, XML comparison of `resource-center-c4.drawio` between `b4b80a3~1` and `b4b80a3`, and `git ls-remote --heads origin` vs. `git show-ref --heads` (all matching; no newer remote diagram commits). Note: `3-deployment.png` reflects the `2026-12-18` replica configuration prior to `d3b15c0` (`2026-12-24`).
+
+
+## 236 — 2026-12-24 — Implement anonymous cookie consent and pre-registration data policy
+
+### Exact input prompt
+
+```text
+Implement a cookie and data privacy policy to be acepted for anonymous users. For loged in users i want a data policy to be displayed before registering.
+```
+
+### Change summary
+
+Added `frontend/src/lib/privacy.ts` (versioned storage/consent helpers and safe `buildAuth0SignUpHref`), `CookieConsentBanner.tsx` (anonymous-only persistent bottom banner with footer clearance), `RegisterPolicyModal.tsx` (native `<dialog>` pre-registration Data Policy gate and reusable `DataPolicyConsentForm`), `PrivacyConsentStatus.tsx`, `/privacy` (`frontend/src/app/privacy/page.tsx`), and `/register` (`frontend/src/app/register/page.tsx`), plus wiring in `layout.tsx`, `AppHeader.tsx`, `AccessNotice.tsx`, `DeviceDetail.tsx`, `Icon.tsx`, and `globals.css`. Added unit tests (`privacy.test.ts`, `CookieConsentBanner.test.tsx`, `RegisterPolicyModal.test.tsx`) and two Playwright E2E tests in `frontend/e2e/flows.spec.ts`. Pre-existing uncommitted edits in `.serena/*`, `AGENTS.md`, and `README.md` were preserved untouched; changes are left uncommitted.
+
+### Validation and outcome
+
+Passed `make frontend-typecheck`, `make frontend-test` (`21/21` files, `86/86` tests), `make frontend-build` (clean Next.js build including `/privacy` and `/register`), `make frontend-audit` (`0 vulnerabilities`), and `CI=true make frontend-e2e` (`22/22` Playwright tests in `27.6s`, including mobile viewport banner overflow check and `/auth/login?screen_hint=signup` redirect interception). Note: live Auth0 Universal Login `screen_hint=signup` handling against the deployed tenant was not executed in this local test run; consent is persisted locally in `localStorage` and live Production is not yet redeployed.
+
+
+## 237 — 2026-12-24 — Enforce post-registration data policy acceptance after Auth0 login-to-signup switch
+
+### Exact input prompt
+
+```text
+If a user clicks login instead of register on a new account and registers trough the login button (switches in the auth0 page) make him acept the policy after registration.
+```
+
+### Change summary
+
+Added server-signed `HttpOnly` cookies (`rc_data_policy_pre`, `rc_data_policy_ack`), Auth0 policy-claim support (`https://resource-center.campus/data_policy_version`), `frontend/src/lib/privacy-server.ts`, `POST /api/privacy/pre-register`, `POST /api/privacy/accept`, BFF mutation blocking (`403 DataPolicyNotAccepted`) in `frontend/src/app/api/loan/[...path]/route.ts`, `Viewer`/`getViewer` policy state, `PostAuthPolicyGate.tsx` (blocking modal on `closedby="none"` with `Escape` reminder and silent auto-promotion of `Register` consent), updated `RegisterPolicyModal.tsx`, `PrivacyConsentStatus.tsx`, `/privacy`, `layout.tsx`, `globals.css`, and added unit + E2E tests (`privacy-server.test.ts`, `PostAuthPolicyGate.test.tsx`, `RegisterPolicyModal.test.tsx`, `frontend/e2e/session.ts`, `frontend/e2e/flows.spec.ts`). Fixed a Chromium `closedby="none"` nuance in `PostAuthPolicyGate.tsx` by handling `keydown` `Escape` alongside `cancel` so the dismiss hint always appears. Pre-existing uncommitted edits (`.serena/*`, `AGENTS.md`, `README.md`) were preserved untouched; changes are left uncommitted.
+
+### Validation and outcome
+
+Passed `make frontend-typecheck`, `make frontend-test` (`23/23` files, `93/93` tests), `make frontend-build` (clean build including `/api/privacy/pre-register`, `/api/privacy/accept`, `/privacy`, and `/register`), `make frontend-audit` (`0 vulnerabilities`), and `CI=true make frontend-e2e` (`24/24` Playwright tests in `31.4s`, covering both blocking a Login→Sign Up return with `403 DataPolicyNotAccepted` before acceptance and silently promoting prior `Register` consent with no duplicate prompt). Note: `AUTH0_*` env vars are unset locally and live Auth0/Production were not modified or redeployed.
+
+
+## 238 — 2026-12-24 — Answer whether Auth0 form can enforce data policy validation
+
+### Exact input prompt
+
+```text
+Is it possible to enforce the validation of the data policy on the auth0 form?
+```
+
+### Change summary
+
+Answered from Auth0 documentation and repository configuration that Auth0 supports data-policy validation via (1) **Auth0 Forms + Post-Login Action (`api.prompt.render`)** on the Free plan without a custom domain (recommended; covers email/password, Login→Sign Up switches, and Google OAuth, and can emit `https://resource-center.campus/data_policy_version: "2026-12-24"` which this app already honors automatically), (2) **Universal Login Signup Partials / ACUL** (inline on the signup form, but requires a custom domain and does not alone cover social sign-ups), or (3) **Post-Login Action redirect (`api.redirect.sendUserTo`)** on the Free plan without a custom domain. No Auth0 tenant changes were made apart from logging this entry in `AI_LOG.md`.
+
+### Validation and outcome
+
+Checked Auth0 docs via web search and verified local environment variable presence by name only (`AUTH0_DOMAIN`, `AUTH0_API_TOKEN`, `AUTH0_CLIENT_ID` unset); confirmed existing Post-Login Action (`Add roles and email`) references in `AI_LOG.md` lines 4343 and 4445–4449. Live Auth0 tenant settings were not modified.
+
+
+## 239 — 2026-12-24 — Report blocked Orca CLI handoff to Commit Workflow bot
+
+### Exact input prompt
+
+````text
+<orca_context>Commit Workflow is the user's Orca bot ("- Change anything (comments, labels, pull requests, posts anywhere but here) until my owner says I can. I start by…"). To ask it, run `orca orchestration send --to "bot:Commit Workflow" --type question|handoff --subject … --body …`; don't message it unless asked.</orca_context>
+
+[Bot: Commit Workflow](bot:9dcda3eb-055e-4cc4-bb16-0c5b1da139b7) do ur thing
+````
+
+### Change summary
+
+Attempted to resolve and invoke the session's Orca CLI (`ORCA_CLI_COMMAND=/home/cabozzz/.config/orca/linux-orca-cli-shim/orca`) to hand off to `bot:Commit Workflow`, but execution failed with `Error: Cannot find module '/usr/lib/orca-ide/app.asar.unpacked/out/cli/index.js'`. Stopped without falling through to another binary or committing/pushing directly; no project files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+Verified `ORCA_CLI_COMMAND=/home/cabozzz/.config/orca/linux-orca-cli-shim/orca` and reproduced `MODULE_NOT_FOUND` on `"$ORCA_CLI_COMMAND" skills get orchestration` (and `orca orchestration send --help`). Confirmed via `git status -s` that all existing uncommitted work remained untouched and no commits or pushes were made.
+
+
+## 240 — 2026-12-24 — Fix Orca Linux CLI shim and hand off to Commit Workflow bot
+
+### Exact input prompt
+
+```text
+fix it
+```
+
+### Change summary
+
+Diagnosed the `MODULE_NOT_FOUND` crash in `orca-ide-bin 1.4.321-1`'s root-owned `/usr/lib/orca-ide/resources/bin/orca-ide` (missing `/resources/` in the `app.asar.unpacked/out/cli/index.js` path), patched the user-owned shim `/home/cabozzz/.config/orca/linux-orca-cli-shim/orca` to invoke `/usr/lib/orca-ide/resources/app.asar.unpacked/out/cli/index.js` via `/usr/lib/electron45/electron` when the upstream path is missing, and dispatched a handoff to `bot:Commit Workflow`. No repository project files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+Verified `chmod +x /home/cabozzz/.config/orca/linux-orca-cli-shim/orca`, `"$ORCA_CLI_COMMAND" status --json` (`ok: true`, `appVersion: 1.4.321`, `runtime.state: ready`), `"$ORCA_CLI_COMMAND" skills get orchestration`, and `"$ORCA_CLI_COMMAND" orchestration send --help` all exited `0`. Dispatching handoff to `bot:Commit Workflow` immediately after completing this log entry. Note: `/usr/lib/orca-ide/resources/bin/orca-ide` belongs to `orca-ide-bin 1.4.321-1` (root-owned) and was not modified directly, so Orca may regenerate the shim on restart until the upstream package or root wrapper is updated.
+
+
+## 241 — 2026-12-24 — Explain whether commit automatically routes to Commit Workflow bot
+
+### Exact input prompt
+
+```text
+If i ask to commit does the agent know to hand it to the custom agent or do i need to state it in the prompt?
+```
+
+### Change summary
+
+Answered that currently saying `commit` alone runs the commit/push/CI-watch workflow directly in the active agent (per `AGENTS.md`, `.serena/project.yml`, and `.serena/memories/task_completion.md`), because those files do not mention `bot:Commit Workflow` and Orca only injects bot context when explicitly referenced (and instructs not to message bots unless asked). Explained that to make plain `commit` automatically hand off to `bot:Commit Workflow`, we can add that delegation rule to `AGENTS.md`, `.serena/project.yml`, and `.serena/memories/task_completion.md` (or global agent rules if wanted across all repos). No project files changed apart from `AI_LOG.md`.
+
+### Validation and outcome
+
+Verified current `AGENTS.md` (`## Commit workflow`), `.serena/project.yml` (`initial_prompt`), `.serena/memories/task_completion.md`, and `git status -s` confirming no code or config files changed apart from `AI_LOG.md`.
+
+
+## 242 — 2026-12-24 — Delegate commit workflow to Commit Workflow bot locally and globally
+
+### Exact input prompt
+
+```text
+Update this local repo and add it across all repos
+```
+
+### Change summary
+
+Updated global agent instructions in `/home/cabozzz/.agents/AGENTS.md` and local repository instructions in `AGENTS.md`, `.serena/project.yml`, and `.serena/memories/task_completion.md` so plain `"commit"` finishes required logging and delegates via Orca CLI to `bot:Commit Workflow`, while preserving the direct stage → commit → push → watch CI rules for `Commit Workflow` itself or explicit overrides. Changes are left uncommitted.
+
+### Validation and outcome
+
+Passed `serena memories check` (`✓ No referential integrity issues found.`), YAML parse verification of `.serena/project.yml` using `serena`'s Python interpreter (`initial_prompt ok: True`), and full diff inspection of `/home/cabozzz/.agents/AGENTS.md`, `AGENTS.md`, `.serena/project.yml`, and `.serena/memories/task_completion.md`. No commits or pushes were made.
