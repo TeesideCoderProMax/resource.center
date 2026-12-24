@@ -637,3 +637,149 @@ async fn postgres_tests_staff_inventory_crud_and_maintenance() {
         .unwrap();
     assert!(pg.list_staff_inventory(staff()).await.unwrap().is_empty());
 }
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL; run make backend-test-postgres"]
+async fn postgres_tests_overdue_loan_blocks_future_availability_until_returned() {
+    let pg = database("overdue_availability").await;
+    pg.run_migrations(false).await.unwrap();
+    let (client, _permit) = pg.connect_client().await.unwrap();
+    client
+        .batch_execute(
+            "INSERT INTO loan.device_models (id, name, category, description, loan_duration_days, total_units, available_units)
+             VALUES ('anker-555', 'Anker 555 USB-C Hub', 'Accessory', 'USB-C hub', 2, 3, 1);
+             INSERT INTO loan.device_units (unit_id, model_id, serial_number, status) VALUES
+               ('campus-anker-555-001', 'anker-555', 'SN-ANK-1', 'MAINTENANCE'),
+               ('campus-anker-555-002', 'anker-555', 'SN-ANK-2', 'MAINTENANCE'),
+               ('campus-anker-555-003', 'anker-555', 'SN-ANK-3', 'AVAILABLE');",
+        )
+        .await
+        .unwrap();
+
+    let r = pg
+        .reserve_device(
+            student("borrower"),
+            "anker-555".into(),
+            2,
+            None,
+            "ov-1".into(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(r.unit_id, "campus-anker-555-003");
+    pg.record_collection(staff(), r.reservation_id, "ov-col".into())
+        .await
+        .unwrap();
+
+    client
+        .execute(
+            "UPDATE loan.reservations
+             SET reserved_at = NOW() - INTERVAL '15 days',
+                 start_at = NOW() - INTERVAL '15 days',
+                 due_at = NOW() - INTERVAL '13 days'
+             WHERE reservation_id = $1",
+            &[&r.reservation_id],
+        )
+        .await
+        .unwrap();
+
+    let today = Utc::now().date_naive().format("%Y-%m-%d").to_string();
+    let future = (Utc::now().date_naive() + chrono::Duration::days(2))
+        .format("%Y-%m-%d")
+        .to_string();
+
+    let today_avail = pg
+        .check_availability("anker-555".into(), today, 1)
+        .await
+        .unwrap();
+    assert!(!today_avail.available);
+    assert_eq!(today_avail.available_units, 0);
+    assert_eq!(today_avail.total_bookable_units, 1);
+
+    let future_avail = pg
+        .check_availability("anker-555".into(), future.clone(), 1)
+        .await
+        .unwrap();
+    assert!(!future_avail.available);
+    assert_eq!(future_avail.available_units, 0);
+    assert_eq!(future_avail.total_bookable_units, 1);
+
+    let err = pg
+        .reserve_device(
+            student("next"),
+            "anker-555".into(),
+            1,
+            Some(future.clone()),
+            "ov-fut-deny".into(),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        err,
+        ApplicationError::Domain(DomainError::NoAvailableUnits(_))
+    ));
+
+    let sub = pg
+        .subscribe_availability(
+            student("wait"),
+            "anker-555".into(),
+            Some(future.clone()),
+            Some(1),
+        )
+        .await
+        .unwrap();
+    assert_eq!(sub.status, "ACTIVE");
+
+    pg.set_unit_status(
+        staff(),
+        "campus-anker-555-002".into(),
+        "AVAILABLE".into(),
+        "ov-avail".into(),
+    )
+    .await
+    .unwrap();
+    let sibling_avail = pg
+        .check_availability("anker-555".into(), future.clone(), 1)
+        .await
+        .unwrap();
+    assert!(sibling_avail.available);
+    assert_eq!(sibling_avail.available_units, 1);
+    assert_eq!(sibling_avail.total_bookable_units, 2);
+
+    let booked = pg
+        .reserve_device(
+            student("next"),
+            "anker-555".into(),
+            1,
+            Some(future.clone()),
+            "ov-fut-ok".into(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(booked.unit_id, "campus-anker-555-002");
+
+    let err2 = pg
+        .reserve_device(
+            student("third"),
+            "anker-555".into(),
+            1,
+            Some(future.clone()),
+            "ov-fut-full".into(),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        err2,
+        ApplicationError::Domain(DomainError::NoAvailableUnits(_))
+    ));
+
+    pg.record_return(staff(), r.reservation_id, "ov-ret".into())
+        .await
+        .unwrap();
+    let restored = pg
+        .check_availability("anker-555".into(), future, 1)
+        .await
+        .unwrap();
+    assert!(restored.available);
+    assert_eq!(restored.available_units, 1);
+}

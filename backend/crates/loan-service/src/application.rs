@@ -498,6 +498,7 @@ pub trait LoanTransactionPort: Send {
         start_at: DateTime<Utc>,
         due_at: DateTime<Utc>,
         require_currently_available: bool,
+        now: DateTime<Utc>,
     ) -> BoxFuture<'_, Result<Option<String>, ApplicationError>>;
     fn count_available_units_for_window(
         &mut self,
@@ -505,6 +506,7 @@ pub trait LoanTransactionPort: Send {
         start_at: DateTime<Utc>,
         due_at: DateTime<Utc>,
         require_currently_available: bool,
+        now: DateTime<Utc>,
     ) -> BoxFuture<'_, Result<(i32, i32), ApplicationError>>;
     fn lock_reservation(
         &mut self,
@@ -622,6 +624,7 @@ impl<S: LoanStorePort> LoanRepositoryPort for S {
                             start_at,
                             due_at,
                             is_immediate,
+                            now,
                         )
                         .await?;
                     Ok(WindowAvailability {
@@ -663,7 +666,13 @@ impl<S: LoanStorePort> LoanRepositoryPort for S {
                         ensure_can_reserve(&model)?;
                     }
                     let unit_id = tx
-                        .available_unit_for_window(model_id.clone(), start_at, due_at, is_immediate)
+                        .available_unit_for_window(
+                            model_id.clone(),
+                            start_at,
+                            due_at,
+                            is_immediate,
+                            now,
+                        )
                         .await?
                         .ok_or_else(|| DomainError::NoAvailableUnits(model_id.clone()))?;
                     let student_email = actor.email.clone();
@@ -739,6 +748,7 @@ impl<S: LoanStorePort> LoanRepositoryPort for S {
                                 start_at,
                                 due_at,
                                 is_immediate,
+                                now,
                             )
                             .await?;
                         if available_units > 0 {

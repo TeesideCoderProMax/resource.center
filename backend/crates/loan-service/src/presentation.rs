@@ -1300,4 +1300,63 @@ mod contract_tests {
             |r| r["startAt"] == "2026-11-07T00:00:00Z" && r["dueAt"] == "2026-11-08T00:00:00Z"
         ));
     }
+
+    #[tokio::test]
+    async fn overdue_unit_blocks_future_availability_and_reservation() {
+        use crate::application::LoanStorePort;
+        let store = Arc::new(FakeStore::with_units(1));
+        let app = app_with(store.clone(), true);
+        let borrower = token("borrower", "student");
+        let other = token("other", "student");
+        let staff = token("desk", "staff");
+
+        let (status, created) = request(
+            &app,
+            "POST",
+            "/api/v1/reservations",
+            Some(&borrower),
+            json!({"modelId": "model", "loanDurationDays": 2}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+        let res_id = created["reservationId"].as_str().unwrap().to_string();
+
+        let (status, _) = request(
+            &app,
+            "POST",
+            &format!("/api/v1/reservations/{res_id}/collect"),
+            Some(&staff),
+            json!(null),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+
+        *store.clock.lock().unwrap() += chrono::Duration::days(10);
+        let future_date = (store.now().date_naive() + chrono::Duration::days(2))
+            .format("%Y-%m-%d")
+            .to_string();
+
+        let (status, avail) = request(
+            &app,
+            "GET",
+            &format!("/api/v1/catalogue/model/availability?startDate={future_date}&days=1"),
+            None,
+            json!(null),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(avail["available"], false);
+        assert_eq!(avail["availableUnits"], 0);
+
+        let (status, err) = request(
+            &app,
+            "POST",
+            "/api/v1/reservations",
+            Some(&other),
+            json!({"modelId": "model", "startDate": future_date, "loanDurationDays": 1}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(err["error"], "NoAvailableUnits");
+    }
 }

@@ -124,8 +124,9 @@ async function handle(req, cid) {
     }
     const todayIso = new Date().toISOString().slice(0, 10);
     if (startDate < todayIso) return [400, { error: "InvalidInput", message: "startDate cannot be in the past" }];
+    const nowMs = Date.now();
     const isImmediate = startDate === todayIso;
-    const startMs = isImmediate ? Date.now() : Date.parse(`${startDate}T00:00:00Z`);
+    const startMs = isImmediate ? nowMs : Date.parse(`${startDate}T00:00:00Z`);
     const dueMs = startMs + days * 24 * HOUR;
     const bookable = state.units.filter((u) => u.modelId === model.id && u.status !== "MAINTENANCE");
     const free = bookable.filter((u) => {
@@ -134,7 +135,7 @@ async function handle(req, cid) {
         if (r.unitId !== u.id || (r.status !== "RESERVED" && r.status !== "COLLECTED")) return false;
         const rStart = Date.parse(r.startAt ?? r.reservedAt);
         const rDue = Date.parse(r.dueAt);
-        return rStart < dueMs && rDue > startMs;
+        return (rStart < dueMs && rDue > startMs) || rDue < nowMs;
       });
     });
     const endDate = new Date(dueMs).toISOString().slice(0, 10);
@@ -174,7 +175,8 @@ async function handle(req, cid) {
       return [400, { error: "InvalidInput", message: "Choose 1–2 whole days" }];
     }
     const now = new Date();
-    const startMs = isImmediate ? now.getTime() : Date.parse(`${startDate}T00:00:00Z`);
+    const nowMs = now.getTime();
+    const startMs = isImmediate ? nowMs : Date.parse(`${startDate}T00:00:00Z`);
     const dueMs = startMs + reqDays * 24 * HOUR;
     const unit = state.units.find((u) => {
       if (u.modelId !== model.id || u.status === "MAINTENANCE") return false;
@@ -183,7 +185,7 @@ async function handle(req, cid) {
         if (r.unitId !== u.id || (r.status !== "RESERVED" && r.status !== "COLLECTED")) return false;
         const rStart = Date.parse(r.startAt ?? r.reservedAt);
         const rDue = Date.parse(r.dueAt);
-        return rStart < dueMs && rDue > startMs;
+        return (rStart < dueMs && rDue > startMs) || rDue < nowMs;
       });
     });
     if (path === "/api/v1/subscriptions") {

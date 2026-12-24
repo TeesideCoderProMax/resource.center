@@ -84,6 +84,41 @@ test("overdue loans are highlighted", async ({ page, context }) => {
   await expect(page.getByText("Overdue").filter({ visible: true })).toBeVisible();
 });
 
+test("overdue loan blocks future dates when no other unit is available, while sibling units stay bookable", async ({ page, context }) => {
+  await seed({ modelId: "ipad-air-m2", sub: "auth0|student-1", email: "student1@campus.test", status: "COLLECTED", reservedHoursAgo: 72 });
+  await seed({ modelId: "dell-latitude-7440", sub: "auth0|student-1", email: "student1@campus.test", status: "COLLECTED", reservedHoursAgo: 72 });
+  const futureIso = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+  const [fy, fm, fd] = futureIso.split("-").map(Number);
+  const dayLabel = new Date(Date.UTC(fy, fm - 1, fd)).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+
+  await signIn(context, "student");
+  await page.goto("/devices/ipad-air-m2");
+  const ipadDayBtn = page.getByRole("button", { name: `Select ${dayLabel}`, exact: true });
+  if ((await ipadDayBtn.count()) === 0) {
+    await page.getByRole("button", { name: "Next month" }).click();
+  }
+  await ipadDayBtn.first().click();
+  await expect(page.getByTestId("cal-availability-status")).toContainText("No stock available");
+  await expect(page.getByRole("button", { name: "Reserve" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Notify me when available" })).toBeVisible();
+
+  const res = await page.request.post("/api/loan/reservations", {
+    headers: { origin: BASE_URL },
+    data: { modelId: "ipad-air-m2", loanDurationDays: 1, startDate: futureIso },
+  });
+  expect(res.status()).toBe(409);
+  expect((await res.json()).error).toBe("NoAvailableUnits");
+
+  await page.goto("/devices/dell-latitude-7440");
+  const dellDayBtn = page.getByRole("button", { name: `Select ${dayLabel}`, exact: true });
+  if ((await dellDayBtn.count()) === 0) {
+    await page.getByRole("button", { name: "Next month" }).click();
+  }
+  await dellDayBtn.first().click();
+  await expect(page.getByTestId("cal-availability-status")).toContainText("Available for");
+  await expect(page.getByTestId("cal-availability-status")).toContainText("(1 unit free)");
+});
+
 test("student gets 403 on /staff and on a forced collect call", async ({ page, context }) => {
   const row = await seed({ modelId: "dell-latitude-7440", sub: "auth0|student-1", email: "student1@campus.test" });
   await signIn(context, "student");

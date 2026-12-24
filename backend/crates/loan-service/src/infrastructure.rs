@@ -835,6 +835,7 @@ impl LoanTransactionPort for PostgresLoanTransaction<'_> {
         start_at: chrono::DateTime<Utc>,
         due_at: chrono::DateTime<Utc>,
         require_currently_available: bool,
+        now: chrono::DateTime<Utc>,
     ) -> BoxFuture<'_, Result<Option<String>, ApplicationError>> {
         Box::pin(async move {
             Ok(self
@@ -849,12 +850,21 @@ impl LoanTransactionPort for PostgresLoanTransaction<'_> {
                            SELECT 1 FROM loan.reservations r
                            WHERE r.unit_id = u.unit_id
                              AND r.status IN ('RESERVED', 'COLLECTED')
-                             AND r.start_at < $3 AND r.due_at > $2
+                             AND (
+                                 (r.start_at < $3 AND r.due_at > $2)
+                                 OR r.due_at < $5
+                             )
                        )
                      ORDER BY u.unit_id
                      LIMIT 1
                      FOR UPDATE",
-                    &[&model, &start_at, &due_at, &require_currently_available],
+                    &[
+                        &model,
+                        &start_at,
+                        &due_at,
+                        &require_currently_available,
+                        &now,
+                    ],
                 )
                 .await
                 .map_err(pg_error)?
@@ -867,6 +877,7 @@ impl LoanTransactionPort for PostgresLoanTransaction<'_> {
         start_at: chrono::DateTime<Utc>,
         due_at: chrono::DateTime<Utc>,
         require_currently_available: bool,
+        now: chrono::DateTime<Utc>,
     ) -> BoxFuture<'_, Result<(i32, i32), ApplicationError>> {
         Box::pin(async move {
             let row = self
@@ -879,14 +890,23 @@ impl LoanTransactionPort for PostgresLoanTransaction<'_> {
                                   SELECT 1 FROM loan.reservations r
                                   WHERE r.unit_id = u.unit_id
                                     AND r.status IN ('RESERVED', 'COLLECTED')
-                                    AND r.start_at < $3 AND r.due_at > $2
+                                    AND (
+                                        (r.start_at < $3 AND r.due_at > $2)
+                                        OR r.due_at < $5
+                                    )
                               )
                         )::int AS available_units,
                         COUNT(*)::int AS total_bookable_units
                      FROM loan.device_units u
                      WHERE u.model_id = $1
                        AND u.status <> 'MAINTENANCE'",
-                    &[&model, &start_at, &due_at, &require_currently_available],
+                    &[
+                        &model,
+                        &start_at,
+                        &due_at,
+                        &require_currently_available,
+                        &now,
+                    ],
                 )
                 .await
                 .map_err(pg_error)?;

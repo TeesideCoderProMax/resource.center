@@ -382,6 +382,29 @@ pub fn windows_overlap(
     a_start < b_end && a_end > b_start
 }
 
+/// An open reservation (`RESERVED` or `COLLECTED`) whose due time has passed is overdue
+/// and blocks its unit for future windows until returned.
+#[cfg(test)]
+pub fn is_reservation_overdue(status: &str, due_at: DateTime<Utc>, now: DateTime<Utc>) -> bool {
+    matches!(status, "RESERVED" | "COLLECTED") && due_at < now
+}
+
+/// Returns whether an existing reservation blocks its unit for `[window_start, window_end)` at `now`.
+/// Overdue open reservations block all future dates until staff records the return.
+#[cfg(test)]
+pub fn reservation_blocks_window(
+    status: &str,
+    reservation_start: DateTime<Utc>,
+    reservation_due: DateTime<Utc>,
+    window_start: DateTime<Utc>,
+    window_end: DateTime<Utc>,
+    now: DateTime<Utc>,
+) -> bool {
+    matches!(status, "RESERVED" | "COLLECTED")
+        && (windows_overlap(reservation_start, reservation_due, window_start, window_end)
+            || is_reservation_overdue(status, reservation_due, now))
+}
+
 /// Validates that an actor is authorized to reserve a device or subscribe to alerts.
 pub fn ensure_student_or_staff(actor: &AuthenticatedActor) -> Result<(), DomainError> {
     if actor.has_role(&Role::Student) || actor.has_role(&Role::Staff) {
@@ -447,6 +470,67 @@ mod tests {
         assert!(resolve_loan_window(now, Some("2026-12-09"), 1, 2).is_err());
         assert!(resolve_loan_window(now, Some("2027-06-01"), 1, 2).is_err());
         assert!(resolve_loan_window(now, Some("2026-12-15"), 3, 2).is_err());
+    }
+
+    #[test]
+    fn overdue_reservations_block_future_windows_until_returned() {
+        let now: DateTime<Utc> = "2026-12-24T10:00:00Z".parse().unwrap();
+        let past_start = now - Duration::days(15);
+        let past_due = now - Duration::days(13);
+        let future_start: DateTime<Utc> = "2026-12-26T00:00:00Z".parse().unwrap();
+        let future_end = future_start + Duration::days(1);
+
+        assert!(is_reservation_overdue("COLLECTED", past_due, now));
+        assert!(is_reservation_overdue("RESERVED", past_due, now));
+        assert!(!is_reservation_overdue("COLLECTED", now, now));
+        assert!(!is_reservation_overdue(
+            "COLLECTED",
+            now + Duration::hours(1),
+            now
+        ));
+        assert!(!is_reservation_overdue("RETURNED", past_due, now));
+        assert!(!is_reservation_overdue("CANCELLED", past_due, now));
+
+        assert!(reservation_blocks_window(
+            "COLLECTED",
+            past_start,
+            past_due,
+            future_start,
+            future_end,
+            now
+        ));
+        assert!(reservation_blocks_window(
+            "RESERVED",
+            past_start,
+            past_due,
+            future_start,
+            future_end,
+            now
+        ));
+        assert!(!reservation_blocks_window(
+            "COLLECTED",
+            now - Duration::hours(1),
+            now + Duration::hours(2),
+            future_start,
+            future_end,
+            now
+        ));
+        assert!(!reservation_blocks_window(
+            "RETURNED",
+            past_start,
+            past_due,
+            future_start,
+            future_end,
+            now
+        ));
+        assert!(!reservation_blocks_window(
+            "CANCELLED",
+            past_start,
+            past_due,
+            future_start,
+            future_end,
+            now
+        ));
     }
 
     #[test]
